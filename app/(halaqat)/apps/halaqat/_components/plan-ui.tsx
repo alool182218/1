@@ -277,7 +277,7 @@ function point(i: number, prev?: number) {
 
 /** Plan labels by page and ayah: "البقرة صفحة 2 آية 13 ← صفحة 9 آية 69". */
 const pagedRange = (from: number, to: number) => (from === to ? point(from) : `${point(from)} ← ${point(to, from)}`);
-const pagedRanges = (ranges: Range[]) => ranges.map((r) => pagedRange(r.from, r.to)).join("، ");
+/** A day or week as one span from where it starts to where it ends, even when it goes back to the start of the loop. */
 const span = (ranges: Range[]) => (ranges.length ? pagedRange(ranges[0].from, ranges[ranges.length - 1].to) : "");
 
 /** One plan shown in the tables, e.g. the fixed and the moving review side by side. */
@@ -288,7 +288,7 @@ function DayLine({ label, day }: { label?: string; day?: PlanDay }) {
     <div className="flex items-start gap-2">
       {label && <span className="w-10 shrink-0 text-muted">{label}</span>}
       <span className={`flex-1 ${day?.status === "done" ? "text-present" : ""}`}>
-        {!day ? "-" : day.status === "missed" ? <span className="text-absent">لم يُسجّل</span> : pagedRanges(day.ranges) || "-"}
+        {!day ? "-" : day.status === "missed" ? <span className="text-absent">لم يُسجّل</span> : span(day.ranges) || "-"}
       </span>
       {day && day.size > 0 && (
         <span className={`shrink-0 tabular-nums ${day.status === "done" ? "text-present" : "text-muted"}`}>
