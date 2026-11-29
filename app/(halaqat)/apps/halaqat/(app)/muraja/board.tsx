@@ -236,10 +236,6 @@ function AyahRange({ prefix, initial }: { prefix: string; initial?: Range }) {
           onSurah={(id) => {
             setFs(id);
             setFa("1");
-            if (!ts || ts < id) {
-              setTs(id);
-              setTa(String(SURAHS[id - 1].ayahs));
-            }
           }}
           onAyah={setFa}
         />
@@ -251,10 +247,6 @@ function AyahRange({ prefix, initial }: { prefix: string; initial?: Range }) {
           onSurah={(id) => {
             setTs(id);
             setTa(String(SURAHS[id - 1].ayahs));
-            if (!fs || fs > id) {
-              setFs(id);
-              setFa("1");
-            }
           }}
           onAyah={setTa}
         />
