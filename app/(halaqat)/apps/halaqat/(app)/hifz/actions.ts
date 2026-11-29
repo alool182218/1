@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { getStaff } from "../../_lib/auth";
 import { isIsoDate, today } from "../../_lib/dates";
 import { isKind, type RecitationKind } from "../../_lib/hifz";
+import { readPace, readPoint } from "../../_lib/plan-form";
 import type { FormState } from "../../_lib/types";
 
 const int = (fd: FormData, k: string) => {
@@ -53,6 +54,35 @@ export async function addRecitation(
 
   refresh();
   return { ok: "تم التسجيل." };
+}
+
+/** Create or replace a student's memorization plan. */
+export async function saveHifzPlan(studentId: number, _prev: FormState, fd: FormData): Promise<FormState> {
+  if (!Number.isInteger(studentId)) return { error: "بيانات غير صالحة." };
+  const direction = fd.get("direction");
+  if (direction !== "forward" && direction !== "backward") return { error: "اختر اتجاه الحفظ." };
+  const start = readPoint(fd, "start");
+  if (typeof start === "string") return { error: start };
+  if (start === null) return { error: "اختر من أين يبدأ الحفظ." };
+  const pace = readPace(fd);
+  if (typeof pace === "string") return { error: pace };
+
+  const { supabase } = await getStaff();
+  const { error } = await supabase.from("hq_hifz_plans").upsert(
+    { student_id: studentId, direction, start_ayah: start, ...pace, updated_at: new Date().toISOString() },
+    { onConflict: "student_id" }
+  );
+  if (error) return { error: "لم تُحفظ الخطة. تأكد من صلاحيتك على هذا الطالب." };
+
+  refresh();
+  return { ok: "تم حفظ الخطة." };
+}
+
+export async function deleteHifzPlan(studentId: number) {
+  if (!Number.isInteger(studentId)) return;
+  const { supabase } = await getStaff();
+  await supabase.from("hq_hifz_plans").delete().eq("student_id", studentId);
+  refresh();
 }
 
 export async function deleteRecitation(id: number) {

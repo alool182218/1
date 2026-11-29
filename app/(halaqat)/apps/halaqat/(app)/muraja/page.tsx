@@ -5,8 +5,8 @@ import { BookMarked, Users } from "lucide-react";
 import { getStaff } from "../../_lib/auth";
 import { BASE } from "../../_lib/supabase";
 import { addDays, formatDay, formatHijri, isIsoDate, today } from "../../_lib/dates";
-import { pagesIn } from "../../_lib/quran";
-import { nextAyah, planWeek, weekStart, type Review, type ReviewPlan } from "../../_lib/review";
+import { buildPlan, hijriMonth, measure, nextOnCourse, weekStart } from "../../_lib/plan";
+import { after, movingCourse, type Review, type ReviewPlan } from "../../_lib/review";
 import { Card, Empty, ErrorNote, Loading, PageHeader, btn } from "../../_components/ui";
 import { DayPicker } from "../day-picker";
 import { ReviewBoard, type StudentPlan } from "./board";
@@ -15,6 +15,7 @@ export const metadata: Metadata = { title: "المراجعة" };
 
 type Search = { h?: string; d?: string };
 const PATH = `${BASE}/muraja`;
+const numOrNull = (v: unknown) => (v == null ? null : Number(v));
 
 async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
   const { supabase, isAdmin } = await getStaff();
@@ -43,7 +44,7 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
   const day = isIsoDate(sp.d) && sp.d <= now ? sp.d : now;
   const halaqaId = halaqat.some((h) => String(h.id) === sp.h) ? Number(sp.h) : halaqat[0].id;
   const nextDay = addDays(day, 1);
-  const week = weekStart(day);
+  const since = [weekStart(day), hijriMonth(day).start].sort()[0];
 
   const { data: students } = await supabase
     .from("hq_students")
@@ -65,7 +66,7 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
     ids.length
       ? supabase
           .from("hq_review_plans")
-          .select("student_id, fixed_from, fixed_to, move_from, move_to, move_start, weekly_pages, updated_at")
+          .select("student_id, fixed_from, fixed_to, move_from, move_to, move_start, weekly_pages, monthly_pages, updated_at")
           .in("student_id", ids)
           .returns<ReviewPlan[]>()
       : Promise.resolve({ data: [] as ReviewPlan[] }),
@@ -83,23 +84,28 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
       : Promise.resolve({ data: [] as Moving[] }),
   ]);
 
-  // Before the selected day: where each student stopped, and how much they did this week.
+  // Before the selected day: where each student stopped, and what they did this week and month.
   const last = new Map<number, Moving>();
-  const doneThisWeek = new Map<number, number>();
+  const done = new Map<number, { day: string; size: number }[]>();
   for (const r of moving ?? []) {
     if (!last.has(r.student_id)) last.set(r.student_id, r);
-    if (r.day >= week) doneThisWeek.set(r.student_id, (doneThisWeek.get(r.student_id) ?? 0) + pagesIn(r.from_ayah, r.to_ayah));
+    if (r.day >= since) {
+      const list = done.get(r.student_id) ?? [];
+      list.push({ day: r.day, size: measure(r.from_ayah, r.to_ayah) });
+      done.set(r.student_id, list);
+    }
   }
 
   const byStudent: Record<number, StudentPlan> = {};
-  for (const p of plans ?? []) {
-    const next = nextAyah(p, last.get(p.student_id));
-    const done = doneThisWeek.get(p.student_id) ?? 0;
+  for (const raw of plans ?? []) {
+    const p = { ...raw, weekly_pages: numOrNull(raw.weekly_pages), monthly_pages: numOrNull(raw.monthly_pages) };
+    const course = movingCourse(p);
+    const l = last.get(p.student_id);
+    const next = !course ? null : l && after(l.recorded_at, p.updated_at) ? nextOnCourse(course, l.to_ayah) : p.move_start;
     byStudent[p.student_id] = {
       plan: p,
       next,
-      doneThisWeek: done,
-      week: next == null ? [] : planWeek(p, next, done, day),
+      schedule: course ? buildPlan(course, next, { weekly: p.weekly_pages, monthly: p.monthly_pages }, day, done.get(p.student_id) ?? []) : null,
     };
   }
 
