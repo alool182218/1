@@ -11,13 +11,18 @@ import { fmtPages, type Plan, type Range } from "../../_lib/plan";
 import { ayahRangeLabel, fromIndex, pageFirst, pageLast, pageOf, toIndex } from "../../_lib/quran";
 import type { FormState } from "../../_lib/types";
 import { ModeToggle, PlanTables, pagesToRange, rangesLabel, type RangeMode } from "../../_components/plan-ui";
-import { addRecitation, deleteRecitation, updateRecitation } from "./actions";
+import { addRecitation, deleteHifzPlan, deleteRecitation, saveHifzPlan, updateRecitation } from "./actions";
 
 type Row = { id: number; name: string };
 /** Where a student's last recitation of this kind ended. */
 export type LastPosition = { surah: number; to_ayah: number };
 /** Built from the records: the latest day's amount, every study day, from where it stopped. */
-export type HifzStudentPlan = { schedule: Plan; direction: "forward" | "backward" };
+export type HifzStudentPlan = {
+  schedule: Plan;
+  direction: "forward" | "backward";
+  /** Set when the teacher made a manual plan for this student. */
+  manual: { direction: "forward" | "backward"; start: number; daily: number } | null;
+};
 type Prefill = { surah: number; from: string; to: string };
 
 /** Split ranges at surah boundaries (a recitation is recorded per surah). */
@@ -62,6 +67,7 @@ export function RecitationBoard({
   canDelete = true,
   canEdit = true,
   planView = { week: true, month: true },
+  planOn = false,
 }: {
   kind: RecitationKind;
   halaqaId: number;
@@ -77,6 +83,8 @@ export function RecitationBoard({
   canEdit?: boolean;
   /** Which plan views are turned on; with neither, only today's portion shows. */
   planView?: { week: boolean; month: boolean };
+  /** The plan feature is on: every student gets the plan button (to set a manual plan too). */
+  planOn?: boolean;
 }) {
   const [open, setOpen] = useState<{ id: number; mode: "record" | "plan" | "edit"; rec?: number } | null>(null);
   const byId = new Map(surahs.map((s) => [s.id, s]));
@@ -129,7 +137,7 @@ export function RecitationBoard({
                 </div>
                 {!isOpen && (
                   <div className="flex shrink-0 gap-1.5">
-                    {sp && (planView.week || planView.month) && (
+                    {planOn && (planView.week || planView.month) && (
                       <button
                         type="button"
                         onClick={() => setOpen({ id: st.id, mode: "plan" })}
@@ -210,19 +218,16 @@ export function RecitationBoard({
                   onClose={() => setOpen(null)}
                 />
               )}
-              {isOpen === "plan" && sp && (
-                <div className="mt-3 space-y-2 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
-                  <p className="text-xs font-bold">
-                    خطة الحفظ{" "}
-                    <span className="font-normal text-muted">
-                      - {sp.direction === "forward" ? "من الفاتحة نزولاً" : "من الناس صعوداً"}
-                    </span>
-                  </p>
-                  <PlanTables tracks={[{ plan: sp.schedule }]} today={day} show={planView} />
-                  <button type="button" onClick={() => setOpen(null)} className={btn.ghost}>
-                    إغلاق
-                  </button>
-                </div>
+              {isOpen === "plan" && (
+                <HifzPlanPanel
+                  studentId={st.id}
+                  sp={sp}
+                  surahs={surahs}
+                  last={pos}
+                  day={day}
+                  show={planView}
+                  onClose={() => setOpen(null)}
+                />
               )}
             </li>
           );
@@ -448,3 +453,153 @@ function RecitationForm({
   );
 }
 
+
+/** Daily amounts for a manual plan, in pages. */
+const DAILY = [0.5, 1, 1.5, 2, 3, 4, 5, 10, 20];
+const dailyLabel = (p: number) =>
+  p === 0.5 ? "نصف صفحة" : p === 1 ? "صفحة" : p === 1.5 ? "صفحة ونصف" : p === 2 ? "صفحتان" : p === 10 ? "نصف جزء" : p === 20 ? "جزء" : `${p} صفحات`;
+
+/** The plan view: automatic (from the recordings) or manual (set by the teacher). */
+function HifzPlanPanel({
+  studentId,
+  sp,
+  surahs,
+  last,
+  day,
+  show,
+  onClose,
+}: {
+  studentId: number;
+  sp?: HifzStudentPlan;
+  surahs: Surah[];
+  last?: LastPosition;
+  day: string;
+  show: { week: boolean; month: boolean };
+  onClose: () => void;
+}) {
+  const [kind, setKind] = useState<"auto" | "manual">(sp?.manual ? "manual" : "auto");
+  const [state, formAction] = useActionState(saveHifzPlan.bind(null, studentId), undefined);
+  const m = sp?.manual;
+  // A new manual plan starts right after the last memorized ayah.
+  const lastIdx = last ? toIndex(last.surah, last.to_ayah) : null;
+  const startIdx = m?.start ?? (lastIdx && lastIdx < 6236 ? lastIdx + 1 : null);
+  const start = startIdx ? fromIndex(startIdx) : null;
+  const [direction, setDirection] = useState<"forward" | "backward">(m?.direction ?? sp?.direction ?? "forward");
+  const [startSurah, setStartSurah] = useState(start?.surah ?? 0);
+  const [startAyah, setStartAyah] = useState(start ? String(start.ayah) : "1");
+
+  return (
+    <div className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-xs font-bold">
+          خطة الحفظ{" "}
+          {sp && (
+            <span className="font-normal text-muted">
+              - {sp.direction === "forward" ? "من الفاتحة نزولاً" : "من الناس صعوداً"}
+            </span>
+          )}
+        </p>
+        <div role="radiogroup" aria-label="نوع الخطة" className="mr-auto inline-flex rounded-md border border-line bg-surface p-0.5 text-xs">
+          {(
+            [
+              ["auto", "تلقائية"],
+              ["manual", "يدوية"],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={kind === k}
+              onClick={() => setKind(k)}
+              className={`h-7 rounded px-3 transition-colors ${kind === k ? "bg-primary text-white" : "text-muted hover:text-ink"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {kind === "auto" ? (
+        m ? (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+            <span>الطالب على خطة يدوية. التلقائية تُبنى من آخر تسجيل بنفس مقداره.</span>
+            <form action={deleteHifzPlan.bind(null, studentId)}>
+              <Submit className={btn.secondary}>رجوع للتلقائية</Submit>
+            </form>
+          </div>
+        ) : !sp ? (
+          <p className="text-xs text-muted">سجّل أول حفظ وتُبنى الخطة تلقائياً، أو اختر «يدوية» وحدد الخطة.</p>
+        ) : null
+      ) : (
+        <form action={formAction} className="space-y-3 rounded-md border border-line bg-surface p-3">
+          <input type="hidden" name="direction" value={direction} />
+          <div className="grid gap-3 sm:grid-cols-[auto_1fr_6rem_9rem] sm:items-end">
+            <Field label="الاتجاه">
+              <div className="inline-flex h-9 rounded-md border border-line bg-surface p-0.5 text-xs">
+                {(
+                  [
+                    ["forward", "من الفاتحة"],
+                    ["backward", "من الناس"],
+                  ] as const
+                ).map(([v, label]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setDirection(v)}
+                    className={`rounded px-3 ${direction === v ? "bg-primary text-white" : "text-muted hover:text-ink"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </Field>
+            <Field label="يبدأ من سورة">
+              <SurahPicker
+                name="start_surah"
+                required
+                surahs={surahs}
+                value={startSurah}
+                detail={(s) => `${s.ayahs} آية`}
+                onChange={(id) => {
+                  setStartSurah(id);
+                  setStartAyah("1");
+                }}
+              />
+            </Field>
+            <Field label="آية">
+              <input
+                name="start_ayah"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={surahs.find((s) => s.id === startSurah)?.ayahs}
+                value={startAyah}
+                onChange={(e) => setStartAyah(e.target.value)}
+                className={`${inputCls} px-2 text-center`}
+              />
+            </Field>
+            <Field label="المقدار اليومي">
+              <select name="daily_pages" defaultValue={m?.daily ?? 1} className={inputCls}>
+                {DAILY.map((p) => (
+                  <option key={p} value={p}>
+                    {dailyLabel(p)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          {state?.error && <ErrorNote>{state.error}</ErrorNote>}
+          {state?.ok && <p className="text-xs text-present">{state.ok}</p>}
+          <Submit className={btn.primary}>{m ? "حفظ التعديل" : "حفظ الخطة"}</Submit>
+        </form>
+      )}
+
+      {sp && (kind === "manual" ? !!m : !m) && <PlanTables tracks={[{ plan: sp.schedule }]} today={day} show={show} />}
+
+      <button type="button" onClick={onClose} className={btn.ghost}>
+        إغلاق
+      </button>
+    </div>
+  );
+}

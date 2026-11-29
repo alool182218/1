@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { getStaff } from "../../_lib/auth";
 import { isIsoDate, today } from "../../_lib/dates";
 import { isKind, type RecitationKind } from "../../_lib/hifz";
-import { TOTAL_PAGES, fromIndex, pageFirst, pageLast } from "../../_lib/quran";
+import { TOTAL_PAGES, fromIndex, pageFirst, pageLast, toIndex } from "../../_lib/quran";
 import type { FormState } from "../../_lib/types";
 
 const int = (fd: FormData, k: string) => {
@@ -95,5 +95,39 @@ export async function deleteRecitation(id: number) {
   if (!Number.isInteger(id)) return;
   const { supabase } = await getStaff();
   await supabase.from("hq_recitations").delete().eq("id", id);
+  refresh();
+}
+
+/** Daily amounts offered for a manual plan, in pages. */
+const DAILY = [0.5, 1, 1.5, 2, 3, 4, 5, 10, 20];
+
+/** Set a manual memorization plan: direction, start and a daily amount. */
+export async function saveHifzPlan(studentId: number, _prev: FormState, fd: FormData): Promise<FormState> {
+  if (!Number.isInteger(studentId)) return { error: "بيانات غير صالحة." };
+  const direction = fd.get("direction");
+  if (direction !== "forward" && direction !== "backward") return { error: "اختر اتجاه الحفظ." };
+  const surah = int(fd, "start_surah");
+  const ayah = String(fd.get("start_ayah") ?? "").trim() ? int(fd, "start_ayah") : 1;
+  const start = surah >= 1 && surah <= 114 ? toIndex(surah, ayah) : null;
+  if (!start) return { error: "اختر من أين يبدأ الحفظ (السورة والآية)." };
+  const daily = Number(fd.get("daily_pages"));
+  if (!DAILY.includes(daily)) return { error: "اختر المقدار اليومي." };
+
+  const { supabase } = await getStaff();
+  const { error } = await supabase.from("hq_hifz_plans").upsert(
+    { student_id: studentId, direction, start_ayah: start, daily_pages: daily, updated_at: new Date().toISOString() },
+    { onConflict: "student_id" }
+  );
+  if (error) return { error: "لم تُحفظ الخطة. تأكد من صلاحيتك على هذا الطالب." };
+
+  refresh();
+  return { ok: "تم حفظ الخطة." };
+}
+
+/** Back to the automatic plan (built from the recordings). */
+export async function deleteHifzPlan(studentId: number) {
+  if (!Number.isInteger(studentId)) return;
+  const { supabase } = await getStaff();
+  await supabase.from("hq_hifz_plans").delete().eq("student_id", studentId);
   refresh();
 }

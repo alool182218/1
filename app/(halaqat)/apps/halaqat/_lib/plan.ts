@@ -176,10 +176,18 @@ function groupByDay(recs: Rec[]) {
  * `course` from `start`. Past days show what was recorded.
  * `recs` are this student's records up to and including `day`, oldest first.
  */
-export function planFromRecords(course: Course | null, start: number | null, day: string, recs: Rec[]): Plan | null {
-  if (recs.length === 0) return null;
-  const lastDay = recs[recs.length - 1].day;
-  const daily = recs.filter((r) => r.day === lastDay).reduce((s, r) => s + measure(r.from, r.to), 0);
+export function planFromRecords(
+  course: Course | null,
+  start: number | null,
+  day: string,
+  recs: Rec[],
+  /** A manual plan: its daily amount, and the day it was set (days before it are not "missed"). */
+  manual?: { daily: number; since: string }
+): Plan | null {
+  if (recs.length === 0 && !manual) return null;
+  const lastDay = recs[recs.length - 1]?.day;
+  const daily = manual?.daily ?? recs.filter((r) => r.day === lastDay).reduce((s, r) => s + measure(r.from, r.to), 0);
+  const startedOn = [recs[0]?.day, manual?.since].filter(Boolean).sort()[0] as string;
 
   // School weeks run Sunday to Thursday and belong to the Hijri month their Sunday is
   // in, even when they run into the next month.
@@ -195,7 +203,7 @@ export function planFromRecords(course: Course | null, start: number | null, day
     const g = by.get(d);
     if (d < day || (d === day && g)) {
       if (g) days.push({ day: d, ...g, status: "done" });
-      else if (isStudyDay(d) && d > recs[0].day) days.push({ day: d, ranges: [], size: 0, status: "missed" });
+      else if (isStudyDay(d) && d > startedOn) days.push({ day: d, ranges: [], size: 0, status: "missed" });
     } else if (isStudyDay(d)) {
       const t = course && pos !== null ? take(course, pos, daily) : null;
       days.push({ day: d, ranges: t?.ranges ?? [], size: t?.size ?? 0, status: "planned" });

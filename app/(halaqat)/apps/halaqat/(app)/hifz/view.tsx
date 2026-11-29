@@ -134,26 +134,49 @@ async function Recitations({ kind, searchParams }: { kind: RecitationKind; searc
           canDelete={canDelete}
           canEdit={canEdit}
           planView={{ week: settings.hifz_week, month: settings.hifz_month }}
+          planOn={kind === "hifz" && settings.hifz_plan}
         />
       )}
     </>
   );
 }
 
-type Done = { student_id: number; day: string; surah: number; from_ayah: number; to_ayah: number; entry: RangeMode };
+type Done = {
+  student_id: number;
+  day: string;
+  surah: number;
+  from_ayah: number;
+  to_ayah: number;
+  entry: RangeMode;
+  recorded_at: string;
+};
+type ManualRow = {
+  student_id: number;
+  direction: "forward" | "backward";
+  start_ayah: number;
+  daily_pages: number;
+  updated_at: string;
+};
 
-/** Each student's memorization plan, built from their records up to `day`. */
+/** Each student's memorization plan: their manual plan if set, else built from their records. */
 async function hifzPlans(supabase: Awaited<ReturnType<typeof getStaff>>["supabase"], ids: number[], day: string) {
-  const { data: rows } = await supabase
-    .from("hq_recitations")
-    .select("student_id, day, surah, from_ayah, to_ayah, entry")
-    .in("student_id", ids)
-    .eq("kind", "hifz")
-    .lte("day", day)
-    .order("day", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(5000)
-    .returns<Done[]>();
+  const [{ data: rows }, { data: manualRows }] = await Promise.all([
+    supabase
+      .from("hq_recitations")
+      .select("student_id, day, surah, from_ayah, to_ayah, entry, recorded_at")
+      .in("student_id", ids)
+      .eq("kind", "hifz")
+      .lte("day", day)
+      .order("day", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(5000)
+      .returns<Done[]>(),
+    supabase
+      .from("hq_hifz_plans")
+      .select("student_id, direction, start_ayah, daily_pages, updated_at")
+      .in("student_id", ids)
+      .returns<ManualRow[]>(),
+  ]);
 
   // Oldest first, per student.
   const recs = new Map<number, Rec[]>();
@@ -168,13 +191,36 @@ async function hifzPlans(supabase: Awaited<ReturnType<typeof getStaff>>["supabas
 
   // Rows come newest first: the first one per student is their last recording.
   const modes: Record<number, RangeMode> = {};
-  for (const r of rows ?? []) modes[r.student_id] ??= r.entry;
+  const latest = new Map<number, Done>();
+  for (const r of rows ?? []) {
+    modes[r.student_id] ??= r.entry;
+    if (!latest.has(r.student_id)) latest.set(r.student_id, r);
+  }
 
   const out: Record<number, HifzStudentPlan> = {};
-  for (const [id, list] of recs) {
+  const manualBy = new Map((manualRows ?? []).map((m) => [m.student_id, m]));
+
+  for (const id of ids) {
+    const list = recs.get(id) ?? [];
+    const m = manualBy.get(id);
+    if (m) {
+      // Manual: from the set start, or on from the last recording made after it was set.
+      const course = { kind: m.direction } as const;
+      const last = latest.get(id);
+      const lastTo = last ? toIndex(last.surah, last.to_ayah) : null;
+      const moved = last && lastTo && Date.parse(last.recorded_at) > Date.parse(m.updated_at);
+      const start = moved ? nextOnCourse(course, lastTo) : m.start_ayah;
+      const daily = Number(m.daily_pages);
+      const schedule = planFromRecords(course, start, day, list, { daily, since: m.updated_at.slice(0, 10) });
+      if (schedule) {
+        out[id] = { schedule, direction: m.direction, manual: { direction: m.direction, start: m.start_ayah, daily } };
+      }
+      continue;
+    }
+    if (list.length === 0) continue;
     const course = { kind: hifzDirection(list) } as const;
     const schedule = planFromRecords(course, nextOnCourse(course, list[list.length - 1].to), day, list);
-    if (schedule) out[id] = { schedule, direction: course.kind };
+    if (schedule) out[id] = { schedule, direction: course.kind, manual: null };
   }
   return { plans: out, modes };
 }

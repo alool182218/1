@@ -288,11 +288,11 @@ function DayLine({ label, day }: { label?: string; day?: PlanDay }) {
     <div className="flex items-start gap-2">
       {label && <span className="w-10 shrink-0 text-muted">{label}</span>}
       <span className={`flex-1 ${day?.status === "done" ? "text-present" : ""}`}>
-        {!day ? "-" : day.status === "missed" ? <span className="text-absent">لم يُسجّل</span> : span(day.ranges) || "-"}
+        {!day ? "-" : day.status === "missed" ? <span className="text-absent">لم ينجز</span> : span(day.ranges) || "-"}
       </span>
       {day && day.size > 0 && (
         <span className={`shrink-0 tabular-nums ${day.status === "done" ? "text-present" : "text-muted"}`}>
-          {day.status === "done" && "تم "}
+          {day.status === "done" && "أنجز "}
           {fmtPages(day.size)}
         </span>
       )}
@@ -310,7 +310,7 @@ function WeekLine({ label, week }: { label?: string; week?: PlanWeek }) {
           "-"
         ) : (
           <>
-            {week.done > 0 && <span className="text-present">تم {fmtPages(week.done)}</span>}
+            {week.done > 0 && <span className="text-present">أنجز {fmtPages(week.done)}</span>}
             {week.done > 0 && week.planned > 0 && " + "}
             {week.planned > 0 && fmtPages(week.planned)}
           </>
