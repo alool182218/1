@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookMarked, BookOpenCheck, CalendarCheck, ChartColumn, Repeat, UserCog, Users, type LucideIcon } from "lucide-react";
+import { BookMarked, BookOpenCheck, CalendarCheck, ChartColumn, Repeat, ShieldCheck, UserCog, Users, type LucideIcon } from "lucide-react";
 
 const B = "/apps/halaqat";
 
@@ -16,18 +16,20 @@ const ITEMS: Item[] = [
   { href: `${B}/groups`, label: "الحلقات", icon: BookMarked },
   { href: `${B}/reports`, label: "التقارير", icon: ChartColumn },
   { href: `${B}/staff`, label: "الكادر", icon: UserCog, adminOnly: true },
+  { href: `${B}/settings`, label: "الصلاحيات", icon: ShieldCheck, adminOnly: true },
 ];
 
-function useItems(isAdmin: boolean) {
+/** `hidden`: sections turned off on the permissions page. */
+function useItems(isAdmin: boolean, hidden: string[]) {
   const pathname = usePathname();
-  return ITEMS.filter((i) => isAdmin || !i.adminOnly).map((i) => ({
+  return ITEMS.filter((i) => (isAdmin || !i.adminOnly) && !hidden.includes(i.href)).map((i) => ({
     ...i,
     active: i.href === B ? pathname === B : pathname.startsWith(i.href),
   }));
 }
 
-export function SideNav({ isAdmin }: { isAdmin: boolean }) {
-  const items = useItems(isAdmin);
+export function SideNav({ isAdmin, hidden = [] }: { isAdmin: boolean; hidden?: string[] }) {
+  const items = useItems(isAdmin, hidden);
   return (
     <nav className="flex flex-col gap-0.5">
       {items.map(({ href, label, icon: Icon, active }) => (
@@ -47,8 +49,8 @@ export function SideNav({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
-export function BottomNav({ isAdmin }: { isAdmin: boolean }) {
-  const items = useItems(isAdmin);
+export function BottomNav({ isAdmin, hidden = [] }: { isAdmin: boolean; hidden?: string[] }) {
+  const items = useItems(isAdmin, hidden);
   return (
     <nav
       className="grid border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]"

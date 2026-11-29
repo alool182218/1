@@ -288,8 +288,17 @@ const span = (ranges: Range[]) => (ranges.length ? pagedRange(ranges[0].from, ra
  * The plan built from the records: this week day by day and this (Hijri) month
  * week by week, with what was done and what is planned next.
  */
-export function PlanTables({ plan, today }: { plan: Plan; today: string }) {
-  const [tab, setTab] = useState<"week" | "month">("week");
+export function PlanTables({
+  plan,
+  today,
+  show = { week: true, month: true },
+}: {
+  plan: Plan;
+  today: string;
+  /** Which of the weekly and monthly plans are turned on. */
+  show?: { week: boolean; month: boolean };
+}) {
+  const [tab, setTab] = useState<"week" | "month">(show.week ? "week" : "month");
   const weekEnd = addDays(plan.week.start, 7);
   const week = plan.days.filter((d) => d.day >= plan.week.start && d.day < weekEnd);
 
@@ -299,8 +308,8 @@ export function PlanTables({ plan, today }: { plan: Plan; today: string }) {
         مبنية تلقائياً من التسجيل: {fmtPages(plan.daily)} كل يوم دراسة، تكمل من حيث وقف.
       </p>
       <div className="flex flex-wrap gap-3">
-        <Progress label="الأسبوع" done={plan.week.done} target={plan.week.target} />
-        <Progress label={formatHijriMonth(today)} done={plan.month.done} target={plan.month.target} />
+        {show.week && <Progress label="الأسبوع" done={plan.week.done} target={plan.week.target} />}
+        {show.month && <Progress label={formatHijriMonth(today)} done={plan.month.done} target={plan.month.target} />}
       </div>
 
       <div className="flex gap-1 text-xs" role="tablist">
@@ -309,7 +318,9 @@ export function PlanTables({ plan, today }: { plan: Plan; today: string }) {
             ["week", "خطة الأسبوع"],
             ["month", "خطة الشهر"],
           ] as const
-        ).map(([k, label]) => (
+        )
+          .filter(([k]) => show[k])
+          .map(([k, label]) => (
           <button
             key={k}
             type="button"

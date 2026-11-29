@@ -9,6 +9,7 @@ import { Card, Empty, ErrorNote, Loading, PageHeader, btn } from "../../_compone
 import { DayPicker } from "../day-picker";
 import { RecitationBoard, type HifzStudentPlan, type LastPosition } from "./board";
 import type { RangeMode } from "../../_components/plan-ui";
+import { can, getSettings } from "../../_lib/settings";
 import { hifzDirection, nextOnCourse, planFromRecords, type Rec } from "../../_lib/plan";
 import { toIndex } from "../../_lib/quran";
 
@@ -86,7 +87,11 @@ async function Recitations({ kind, searchParams }: { kind: RecitationKind; searc
   const last: Record<number, LastPosition> = {};
   for (const r of history ?? []) last[r.student_id] ??= { surah: r.surah, to_ayah: r.to_ayah };
 
-  const { plans, modes } = kind === "hifz" && ids.length ? await hifzPlans(supabase, ids, day) : { plans: {}, modes: {} };
+  const [settings, canDelete] = await Promise.all([getSettings(), can("teacher_delete_records")]);
+  const built = kind === "hifz" && ids.length ? await hifzPlans(supabase, ids, day) : { plans: {}, modes: {} };
+  // With the plan turned off, no portion or plan is shown (the entry mode still applies).
+  const plans = settings.hifz_plan ? built.plans : {};
+  const modes = built.modes;
 
   return (
     <>
@@ -122,6 +127,8 @@ async function Recitations({ kind, searchParams }: { kind: RecitationKind; searc
           last={last}
           plans={plans}
           modes={modes}
+          canDelete={canDelete}
+          planView={{ week: settings.hifz_week, month: settings.hifz_month }}
         />
       )}
     </>

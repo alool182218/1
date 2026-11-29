@@ -30,12 +30,17 @@ export function ReviewBoard({
   students,
   records,
   plans,
+  canDelete = true,
+  planView = { on: true, week: true, month: true },
 }: {
   halaqaId: number;
   day: string;
   students: Row[];
   records: Review[];
   plans: Record<number, StudentPlan>;
+  canDelete?: boolean;
+  /** Plan switches from the permissions page. */
+  planView?: { on: boolean; week: boolean; month: boolean };
 }) {
   const [panel, setPanel] = useState<Panel>(null);
   const done = new Set(records.map((r) => r.student_id));
@@ -67,7 +72,7 @@ export function ReviewBoard({
                 <span className="w-6 shrink-0 pt-0.5 text-xs tabular-nums text-muted">{i + 1}</span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold">{st.name}</p>
-                  {hasPlan ? (
+                  {!planView.on ? null : hasPlan ? (
                     <div className="mt-1 space-y-0.5 text-xs">
                       {sp.fixed && (
                         <PortionLine part="fixed" done={doneParts.has("fixed")}>
@@ -94,7 +99,7 @@ export function ReviewBoard({
                 </div>
                 {!isOpen && (
                   <div className="flex shrink-0 gap-1.5">
-                    {sp?.moving && (
+                    {planView.on && sp?.moving && (planView.week || planView.month) && (
                       <button
                         type="button"
                         onClick={() => setPanel({ id: st.id, mode: "plan" })}
@@ -124,15 +129,17 @@ export function ReviewBoard({
                       <Check size={12} strokeWidth={2} className="text-present" aria-hidden />
                       <span className="text-muted">{PART[r.part].label}</span>
                       <span>{ayahRangeLabel(r.from_ayah, r.to_ayah)}</span>
-                      <form action={deleteReview.bind(null, r.id)}>
-                        <ConfirmSubmit
-                          message="حذف هذا التسجيل؟"
-                          aria-label="حذف"
-                          className="flex size-5 items-center justify-center rounded text-muted hover:bg-absent/10 hover:text-absent"
-                        >
-                          <X size={12} strokeWidth={2} />
-                        </ConfirmSubmit>
-                      </form>
+                      {canDelete && (
+                        <form action={deleteReview.bind(null, r.id)}>
+                          <ConfirmSubmit
+                            message="حذف هذا التسجيل؟"
+                            aria-label="حذف"
+                            className="flex size-5 items-center justify-center rounded text-muted hover:bg-absent/10 hover:text-absent"
+                          >
+                            <X size={12} strokeWidth={2} />
+                          </ConfirmSubmit>
+                        </form>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -150,7 +157,7 @@ export function ReviewBoard({
               {isOpen === "plan" && sp?.moving && (
                 <div className="mt-3 space-y-2 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
                   <p className="text-xs font-bold">خطة المراجعة المتحركة</p>
-                  <PlanTables plan={sp.moving} today={day} />
+                  <PlanTables plan={sp.moving} today={day} show={planView} />
                   {sp.fixed && (
                     <p className="text-xs text-muted">الثابت كل يوم: {ayahRangeLabel(sp.fixed.from, sp.fixed.to)}</p>
                   )}

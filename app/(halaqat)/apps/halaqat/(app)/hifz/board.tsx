@@ -59,6 +59,8 @@ export function RecitationBoard({
   last,
   plans = {},
   modes = {},
+  canDelete = true,
+  planView = { week: true, month: true },
 }: {
   kind: RecitationKind;
   halaqaId: number;
@@ -70,6 +72,9 @@ export function RecitationBoard({
   plans?: Record<number, HifzStudentPlan>;
   /** How each student's last recording was typed; the form opens that way. */
   modes?: Record<number, RangeMode>;
+  canDelete?: boolean;
+  /** Which plan views are turned on; with neither, only today's portion shows. */
+  planView?: { week: boolean; month: boolean };
 }) {
   const [open, setOpen] = useState<{ id: number; mode: "record" | "plan" } | null>(null);
   const byId = new Map(surahs.map((s) => [s.id, s]));
@@ -121,7 +126,7 @@ export function RecitationBoard({
                 </div>
                 {!isOpen && (
                   <div className="flex shrink-0 gap-1.5">
-                    {sp && (
+                    {sp && (planView.week || planView.month) && (
                       <button
                         type="button"
                         onClick={() => setOpen({ id: st.id, mode: "plan" })}
@@ -153,15 +158,17 @@ export function RecitationBoard({
                       >
                         <span>{rangeLabel(byId.get(r.surah), r.from_ayah, r.to_ayah)}</span>
                         {g && <span className={`rounded px-1.5 py-0.5 ${g.soft}`}>{g.label}</span>}
-                        <form action={deleteRecitation.bind(null, r.id)}>
-                          <ConfirmSubmit
-                            message="حذف هذا التسجيل؟"
-                            aria-label="حذف"
-                            className="flex size-5 items-center justify-center rounded text-muted hover:bg-absent/10 hover:text-absent"
-                          >
-                            <X size={12} strokeWidth={2} />
-                          </ConfirmSubmit>
-                        </form>
+                        {canDelete && (
+                          <form action={deleteRecitation.bind(null, r.id)}>
+                            <ConfirmSubmit
+                              message="حذف هذا التسجيل؟"
+                              aria-label="حذف"
+                              className="flex size-5 items-center justify-center rounded text-muted hover:bg-absent/10 hover:text-absent"
+                            >
+                              <X size={12} strokeWidth={2} />
+                            </ConfirmSubmit>
+                          </form>
+                        )}
                       </li>
                     );
                   })}
@@ -185,7 +192,7 @@ export function RecitationBoard({
                       - {sp.direction === "forward" ? "من الفاتحة نزولاً" : "من الناس صعوداً"}
                     </span>
                   </p>
-                  <PlanTables plan={sp.schedule} today={day} />
+                  <PlanTables plan={sp.schedule} today={day} show={planView} />
                   <button type="button" onClick={() => setOpen(null)} className={btn.ghost}>
                     إغلاق
                   </button>

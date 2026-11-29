@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { getStaff, requireAdmin } from "../../_lib/auth";
+import { can } from "../../_lib/settings";
 import { BASE } from "../../_lib/supabase";
 import { isIsoDate } from "../../_lib/dates";
 import type { FormState } from "../../_lib/types";
@@ -29,6 +30,7 @@ function readStudent(fd: FormData) {
 
 export async function createStudent(_prev: FormState, fd: FormData): Promise<FormState> {
   const { supabase, isAdmin } = await getStaff();
+  if (!(await can("teacher_add_students"))) return { error: "تسجيل الطلاب غير متاح للمعلمين." };
   const student = readStudent(fd);
   if (student.full_name.length < 2) return { error: "اكتب اسم الطالب الكامل." };
   if (!isAdmin && !student.halaqa_id) return { error: "اختر الحلقة." };
@@ -41,6 +43,7 @@ export async function createStudent(_prev: FormState, fd: FormData): Promise<For
 
 export async function updateStudent(id: number, _prev: FormState, fd: FormData): Promise<FormState> {
   const { supabase, isAdmin } = await getStaff();
+  if (!(await can("teacher_edit_students"))) return { error: "تعديل بيانات الطلاب غير متاح للمعلمين." };
   const student = readStudent(fd);
   if (student.full_name.length < 2) return { error: "اكتب اسم الطالب الكامل." };
   if (!isAdmin && !student.halaqa_id) return { error: "اختر الحلقة." };

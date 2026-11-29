@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { BookOpenCheck, CalendarDays, ChevronRight, Phone, Trash2 } from "lucide-react";
 import { GRADE, KIND, rangeLabel, type Recitation, type Surah } from "../../../_lib/hifz";
 import { getStaff } from "../../../_lib/auth";
+import { can } from "../../../_lib/settings";
 import { BASE } from "../../../_lib/supabase";
 import { formatHijri, formatShort } from "../../../_lib/dates";
 import { STATUS, STATUSES, attendanceRate, emptyCounts } from "../../../_lib/status";
@@ -21,6 +22,11 @@ async function StudentProfile({ params }: { params: Promise<{ id: string }> }) {
   if (!Number.isInteger(id)) notFound();
 
   const { supabase, isAdmin } = await getStaff();
+  const [showPhone, canEdit, showHistory] = await Promise.all([
+    can("student_guardian_phone"),
+    can("teacher_edit_students"),
+    can("student_history"),
+  ]);
 
   const [{ data: student }, { data: halaqat }, { data: history }, { data: recitations }, { data: surahs }] = await Promise.all([
     supabase.from("hq_students").select("*").eq("id", id).maybeSingle<Student>(),
@@ -59,7 +65,7 @@ async function StudentProfile({ params }: { params: Promise<{ id: string }> }) {
           <span className="flex flex-wrap items-center gap-2">
             <span>{halaqaName ?? "بدون حلقة"}</span>
             {!student.active && <Badge className="bg-line/60 text-muted">غير منتظم</Badge>}
-            {student.guardian_phone && (
+            {showPhone && student.guardian_phone && (
               <a href={`tel:${student.guardian_phone}`} className="inline-flex items-center gap-1 hover:text-primary" dir="ltr">
                 <Phone size={13} strokeWidth={1.75} aria-hidden />
                 {student.guardian_phone}
@@ -103,12 +109,16 @@ async function StudentProfile({ params }: { params: Promise<{ id: string }> }) {
       <div className="grid gap-5 lg:grid-cols-[1fr_18rem]">
         <Card className="p-5">
           <h2 className="mb-4 text-sm font-bold">بيانات الطالب</h2>
-          <StudentForm
-            action={updateStudent.bind(null, student.id)}
-            halaqat={halaqat ?? []}
-            student={student}
-            allowNoHalaqa={isAdmin}
-          />
+          {canEdit ? (
+            <StudentForm
+              action={updateStudent.bind(null, student.id)}
+              halaqat={halaqat ?? []}
+              student={student}
+              allowNoHalaqa={isAdmin}
+            />
+          ) : (
+            <p className="text-sm text-muted">تعديل بيانات الطلاب غير متاح للمعلمين. تواصل مع الإدارة.</p>
+          )}
         </Card>
 
         <Card>
@@ -137,6 +147,7 @@ async function StudentProfile({ params }: { params: Promise<{ id: string }> }) {
         </Card>
       </div>
 
+      {showHistory && (
       <Card className="mt-5">
         <h2 className="border-b border-line px-4 py-3 text-sm font-bold">سجل الحفظ والمراجعة</h2>
         {!recitations || recitations.length === 0 ? (
@@ -162,6 +173,7 @@ async function StudentProfile({ params }: { params: Promise<{ id: string }> }) {
           </ul>
         )}
       </Card>
+      )}
     </>
   );
 }

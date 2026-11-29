@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ChartColumn } from "lucide-react";
 import { getStaff } from "../../_lib/auth";
+import { can } from "../../_lib/settings";
 import { BASE } from "../../_lib/supabase";
 import { formatShort, isIsoDate, monthStart, today } from "../../_lib/dates";
 import { STATUS, STATUSES, attendanceRate, emptyCounts } from "../../_lib/status";
@@ -24,6 +25,9 @@ function rateClass(rate: number | null) {
 
 async function Report({ searchParams }: { searchParams: Promise<Search> }) {
   const { supabase } = await getStaff();
+  if (!(await can("teacher_reports"))) {
+    return <p className="text-sm text-muted">التقارير غير متاحة للمعلمين. تواصل مع الإدارة.</p>;
+  }
   const sp = await searchParams;
 
   const now = today();

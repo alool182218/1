@@ -9,6 +9,7 @@ import { nextOnCourse, planFromRecords, type Rec } from "../../_lib/plan";
 import { toIndex } from "../../_lib/quran";
 import type { Review, ReviewPart } from "../../_lib/review";
 import type { RangeMode } from "../../_components/plan-ui";
+import { can, getSettings } from "../../_lib/settings";
 import { Card, Empty, ErrorNote, Loading, PageHeader, btn } from "../../_components/ui";
 import { DayPicker } from "../day-picker";
 import { ReviewBoard, type StudentPlan } from "./board";
@@ -113,6 +114,7 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
   const modes = new Map<string, RangeMode>();
   for (const r of history ?? []) if (!modes.has(`${r.student_id}-${r.part}`)) modes.set(`${r.student_id}-${r.part}`, r.entry);
 
+  const [settings, canDelete] = await Promise.all([getSettings(), can("teacher_delete_records")]);
   const plans: Record<number, StudentPlan> = {};
   for (const id of ids) {
     const fixed = recs.get(`${id}-fixed`) ?? [];
@@ -124,8 +126,8 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
     const lastFixed = [...fixed].reverse().find((r) => r.day < day) ?? fixed[fixed.length - 1];
     plans[id] = {
       modes: { fixed: modes.get(`${id}-fixed`) ?? "ayah", moving: modes.get(`${id}-moving`) ?? "ayah" },
-      fixed: lastFixed ? { from: lastFixed.from, to: lastFixed.to } : null,
-      moving: planFromRecords(course, course && lastMoving ? nextOnCourse(course, lastMoving.to) : null, day, moving),
+      fixed: settings.review_plan && lastFixed ? { from: lastFixed.from, to: lastFixed.to } : null,
+      moving: !settings.review_plan ? null : planFromRecords(course, course && lastMoving ? nextOnCourse(course, lastMoving.to) : null, day, moving),
     };
   }
 
@@ -159,6 +161,8 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
           students={students.map((s) => ({ id: s.id, name: s.full_name }))}
           records={records ?? []}
           plans={plans}
+          canDelete={canDelete}
+          planView={{ on: settings.review_plan, week: settings.review_week, month: settings.review_month }}
         />
       )}
     </>

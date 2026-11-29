@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import { LogOut } from "lucide-react";
 import { InstallButton } from "@/components/install-button";
 import { getStaff } from "../_lib/auth";
+import { can } from "../_lib/settings";
+import { BASE } from "../_lib/supabase";
 import { signOut } from "../login/actions";
 import { btn } from "../_components/ui";
 import { BottomNav, SideNav } from "./nav";
@@ -33,14 +35,19 @@ async function UserCard() {
   );
 }
 
+/** Menu sections a teacher may not open. */
+async function hiddenSections() {
+  return (await can("teacher_reports")) ? [] : [`${BASE}/reports`];
+}
+
 async function Side() {
   const { isAdmin } = await getStaff();
-  return <SideNav isAdmin={isAdmin} />;
+  return <SideNav isAdmin={isAdmin} hidden={await hiddenSections()} />;
 }
 
 async function Bottom() {
   const { isAdmin } = await getStaff();
-  return <BottomNav isAdmin={isAdmin} />;
+  return <BottomNav isAdmin={isAdmin} hidden={await hiddenSections()} />;
 }
 
 async function MobileSignOut() {
