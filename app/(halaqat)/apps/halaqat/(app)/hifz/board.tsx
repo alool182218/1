@@ -8,7 +8,7 @@ import { Submit } from "../../_components/submit";
 import { ConfirmSubmit } from "../../_components/confirm";
 import { SurahPicker } from "../../_components/surah-picker";
 import { fmtPages, type Plan, type Range } from "../../_lib/plan";
-import { ayahRangeLabel, fromIndex, pageOf, toIndex } from "../../_lib/quran";
+import { ayahRangeLabel, fromIndex, pageFirst, pageLast, pageOf, toIndex } from "../../_lib/quran";
 import type { FormState } from "../../_lib/types";
 import { ModeToggle, PlanTables, pagesToRange, rangesLabel, type RangeMode } from "../../_components/plan-ui";
 import { addRecitation, deleteRecitation } from "./actions";
@@ -237,13 +237,34 @@ function RecitationForm({
   const [surahId, setSurahId] = useState<number>(start.surah);
   const [from, setFrom] = useState(start.from);
   const [to, setTo] = useState(start.to);
+  // By page, numbers count within the chosen surah (البقرة page 1 = its first page),
+  // and the recording stays inside the surah. With no surah, they are mushaf pages.
+  const span = (id: number) => {
+    const info = surahs.find((x) => x.id === id);
+    const first = info ? toIndex(id, 1) : null;
+    const last = info ? toIndex(id, info.ayahs) : null;
+    return first && last ? { first, last, page: pageOf(first), count: pageOf(last) - pageOf(first) + 1 } : null;
+  };
   const pageAt = (ayah: string) => {
-    const i = start.surah && ayah ? toIndex(start.surah, Number(ayah)) : null;
-    return i ? String(pageOf(i)) : "";
+    const sp = span(start.surah);
+    const i = sp && ayah ? toIndex(start.surah, Number(ayah)) : null;
+    return sp && i ? String(pageOf(i) - sp.page + 1) : "";
   };
   const [fromPage, setFromPage] = useState(pageAt(start.from));
   const [toPage, setToPage] = useState(pageAt(start.to));
-  const pages = pagesToRange(fromPage, toPage);
+  const sp = span(surahId);
+  const pages = (() => {
+    if (!sp) return pagesToRange(fromPage, toPage);
+    const a = Number(fromPage);
+    const b = Number(toPage || fromPage);
+    if (!fromPage || !Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b < a || b > sp.count) return null;
+    return {
+      from: Math.max(pageFirst(sp.page + a - 1), sp.first),
+      to: Math.min(pageLast(sp.page + b - 1), sp.last),
+    };
+  })();
+  /** Within a surah the range is sent as ayahs of that surah. */
+  const surahAyahs = sp && pages ? { from: fromIndex(pages.from).ayah, to: fromIndex(pages.to).ayah } : null;
 
   useEffect(() => {
     if (state?.ok) onClose();
@@ -255,6 +276,12 @@ function RecitationForm({
   return (
     <form action={formAction} className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
       <input type="hidden" name="entry" value={mode} />
+      {mode === "page" && surahAyahs && (
+        <>
+          <input type="hidden" name="from_ayah" value={surahAyahs.from} />
+          <input type="hidden" name="to_ayah" value={surahAyahs.to} />
+        </>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-[1fr_16rem_auto] sm:items-end">
         <Field label="السورة">
@@ -310,12 +337,12 @@ function RecitationForm({
           ) : (
             <div className="grid grid-cols-2 gap-2">
               <input
-                name="from_page"
+                name={sp ? undefined : "from_page"}
                 type="number"
                 inputMode="numeric"
                 required
                 min={1}
-                max={604}
+                max={sp?.count ?? 604}
                 placeholder="من صفحة"
                 aria-label="من صفحة"
                 value={fromPage}
@@ -323,11 +350,11 @@ function RecitationForm({
                 className={`${inputCls} px-2 text-center`}
               />
               <input
-                name="to_page"
+                name={sp ? undefined : "to_page"}
                 type="number"
                 inputMode="numeric"
                 min={Number(fromPage) || 1}
-                max={604}
+                max={sp?.count ?? 604}
                 placeholder="إلى صفحة"
                 aria-label="إلى صفحة"
                 value={toPage}
@@ -349,8 +376,8 @@ function RecitationForm({
             const first = toIndex(surah.id, 1);
             const last = toIndex(surah.id, surah.ayahs);
             if (first && last) {
-              setFromPage(String(pageOf(first)));
-              setToPage(String(pageOf(last)));
+              setFromPage("1");
+              setToPage(String(pageOf(last) - pageOf(first) + 1));
             }
           }}
           className={`${btn.ghost} h-9 disabled:opacity-40`}
@@ -360,6 +387,7 @@ function RecitationForm({
       </div>
       {mode === "page" && pages && (
         <p className="text-xs text-muted">
+          {sp && surah && <>صفحات سورة {surah.name}: <b className="tabular-nums text-ink">{sp.count}</b> - </>}
           الصفحات تغطي: <b className="text-ink">{ayahRangeLabel(pages.from, pages.to)}</b>
         </p>
       )}
