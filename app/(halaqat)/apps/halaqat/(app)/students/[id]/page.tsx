@@ -145,7 +145,7 @@ async function StudentProfile({ params }: { params: Promise<{ id: string }> }) {
           <ul className="divide-y divide-line">
             {recitations.map((r) => {
               const { label: kindLabel, icon: KindIcon } = KIND[r.kind];
-              const g = GRADE[r.grade];
+              const g = r.grade ? GRADE[r.grade] : null;
               return (
                 <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
                   <span className="w-20 shrink-0 text-xs text-muted">{formatShort(r.day)}</span>
@@ -154,7 +154,7 @@ async function StudentProfile({ params }: { params: Promise<{ id: string }> }) {
                     {kindLabel}
                   </span>
                   <span className="font-bold">{rangeLabel(surahById.get(r.surah), r.from_ayah, r.to_ayah)}</span>
-                  <Badge className={g.soft}>{g.label}</Badge>
+                  {g && <Badge className={g.soft}>{g.label}</Badge>}
                   {r.note && <span className="text-xs text-muted">{r.note}</span>}
                 </li>
               );

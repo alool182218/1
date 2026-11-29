@@ -14,7 +14,8 @@ export type Recitation = {
   surah: number;
   from_ayah: number;
   to_ayah: number;
-  grade: Grade;
+  /** Older records only; grades are no longer recorded. */
+  grade: Grade | null;
   note: string | null;
 };
 

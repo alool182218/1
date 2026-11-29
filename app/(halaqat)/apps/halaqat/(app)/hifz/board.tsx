@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
-import { GRADE, GRADES, rangeLabel, type Grade, type Recitation, type RecitationKind, type Surah } from "../../_lib/hifz";
+import { GRADE, rangeLabel, type Recitation, type RecitationKind, type Surah } from "../../_lib/hifz";
 import { ErrorNote, Field, btn, inputCls } from "../../_components/ui";
 import { Submit } from "../../_components/submit";
 import { ConfirmSubmit } from "../../_components/confirm";
@@ -75,7 +75,7 @@ export function RecitationBoard({
               {mine.length > 0 && (
                 <ul className="mt-2 flex flex-wrap gap-1.5 pr-9">
                   {mine.map((r) => {
-                    const g = GRADE[r.grade];
+                    const g = r.grade ? GRADE[r.grade] : null;
                     return (
                       <li
                         key={r.id}
@@ -83,7 +83,7 @@ export function RecitationBoard({
                         title={r.note ?? undefined}
                       >
                         <span>{rangeLabel(byId.get(r.surah), r.from_ayah, r.to_ayah)}</span>
-                        <span className={`rounded px-1.5 py-0.5 ${g.soft}`}>{g.label}</span>
+                        {g && <span className={`rounded px-1.5 py-0.5 ${g.soft}`}>{g.label}</span>}
                         <form action={deleteRecitation.bind(null, r.id)}>
                           <ConfirmSubmit
                             message="حذف هذا التسجيل؟"
@@ -144,7 +144,6 @@ function RecitationForm({
   const [surahId, setSurahId] = useState<number>(start.surah);
   const [from, setFrom] = useState(start.from);
   const [to, setTo] = useState("");
-  const [grade, setGrade] = useState<Grade | null>(null);
 
   useEffect(() => {
     if (state?.ok) onClose();
@@ -155,7 +154,6 @@ function RecitationForm({
 
   return (
     <form action={formAction} className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
-      <input type="hidden" name="grade" value={grade ?? ""} />
 
       <div className="grid gap-3 sm:grid-cols-[1fr_6rem_6rem_auto] sm:items-end">
         <Field label="السورة">
@@ -212,30 +210,6 @@ function RecitationForm({
         >
           السورة كاملة
         </button>
-      </div>
-
-      <div>
-        <span className="mb-1 block text-xs font-bold text-muted">التقدير</span>
-        <div role="radiogroup" aria-label="التقدير" className="grid grid-cols-5 gap-1">
-          {GRADES.map((g) => {
-            const { label, solid } = GRADE[g];
-            const on = grade === g;
-            return (
-              <button
-                key={g}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => setGrade(g)}
-                className={`h-8 rounded-md border px-1 text-xs transition-colors ${
-                  on ? `${solid} border-transparent` : "border-line bg-surface hover:bg-canvas"
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
       </div>
 
       <Field label="ملاحظة (اختياري)">

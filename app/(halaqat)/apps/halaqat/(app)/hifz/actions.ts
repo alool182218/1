@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { getStaff } from "../../_lib/auth";
 import { isIsoDate, today } from "../../_lib/dates";
-import { isGrade, isKind, type RecitationKind } from "../../_lib/hifz";
+import { isKind, type RecitationKind } from "../../_lib/hifz";
 import type { FormState } from "../../_lib/types";
 
 const int = (fd: FormData, k: string) => {
@@ -24,7 +24,6 @@ export async function addRecitation(
     return { error: "بيانات غير صالحة." };
   }
 
-  const grade = fd.get("grade");
   const surah = int(fd, "surah");
   const from = int(fd, "from_ayah");
   const to = int(fd, "to_ayah");
@@ -34,7 +33,6 @@ export async function addRecitation(
   if (!(surah >= 1 && surah <= 114)) return { error: "اختر السورة." };
   if (!(from >= 1) || !(to >= 1)) return { error: "اكتب رقم آية البداية والنهاية." };
   if (to < from) return { error: "آية النهاية يجب أن تكون بعد آية البداية." };
-  if (!isGrade(grade)) return { error: "اختر التقدير." };
 
   const { supabase } = await getStaff();
   const { error } = await supabase.from("hq_recitations").insert({
@@ -45,7 +43,6 @@ export async function addRecitation(
     surah,
     from_ayah: from,
     to_ayah: to,
-    grade,
     note,
   });
 
