@@ -27,6 +27,7 @@ export type HifzStudentPlan = {
     daily: number;
     ayahs: number | null;
     days: number[];
+    perDay: (number | null)[] | null;
   } | null;
 };
 type Prefill = { surah: number; from: string; to: string };
@@ -487,6 +488,7 @@ function HifzPlanPanel({
   const [startAyah, setStartAyah] = useState(start ? String(start.ayah) : "");
   const [unit, setUnit] = useState<"page" | "ayah">(m?.ayahs ? "ayah" : "page");
   const [days, setDays] = useState<number[]>(m?.days ?? [0, 1, 2, 3, 4]);
+  const [schedule, setSchedule] = useState<"week" | "day">(m?.perDay ? "day" : "week");
 
   return (
     <div className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
@@ -534,7 +536,7 @@ function HifzPlanPanel({
       ) : (
         <form action={formAction} className="space-y-3 rounded-md border border-line bg-surface p-3">
           <input type="hidden" name="direction" value={direction} />
-          <div className="grid gap-3 sm:grid-cols-[1fr_6rem_13rem] sm:items-end">
+          <div className="grid gap-3 sm:grid-cols-[1fr_6rem_auto] sm:items-end">
             <Field label="يبدأ من سورة">
               <SurahPicker
                 name="start_surah"
@@ -557,24 +559,72 @@ function HifzPlanPanel({
                 className={`${inputCls} px-2 text-center`}
               />
             </Field>
-            <Field label="المقدار اليومي">
-              <div className="flex gap-1">
-                <input
-                  name="amount"
-                  type="number"
-                  inputMode="decimal"
-                  min={unit === "page" ? 0.5 : 1}
-                  step={unit === "page" ? 0.5 : 1}
-                  defaultValue={m ? (m.ayahs ?? m.daily) : ""}
-                  className={`${inputCls} px-2 text-center`}
-                />
+            <Field label="المقدار بـ">
+              <div>
                 <input type="hidden" name="unit" value={unit} />
                 <ModeToggle mode={unit} onChange={setUnit} />
               </div>
             </Field>
           </div>
 
-          <div>
+          <input type="hidden" name="schedule" value={schedule} />
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-muted">التوزيع</span>
+            <div role="radiogroup" aria-label="التوزيع" className="inline-flex rounded-md border border-line bg-surface p-0.5 text-xs">
+              {(
+                [
+                  ["week", "على مدار الأسبوع"],
+                  ["day", "حسب اليوم"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={schedule === k}
+                  onClick={() => setSchedule(k)}
+                  className={`h-7 rounded px-3 transition-colors ${schedule === k ? "bg-primary text-white" : "text-muted hover:text-ink"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {schedule === "day" ? (
+            <div>
+              <span className="mb-1 block text-xs text-muted">
+                مقدار كل يوم ({unit === "page" ? "صفحات" : "آيات"}). اترك اليوم فارغاً إن لم يكن فيه حفظ.
+              </span>
+              <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
+                {WEEKDAYS.map((label, d) => (
+                  <Field key={d} label={label}>
+                    <input
+                      name={`amount_${d}`}
+                      type="number"
+                      inputMode="decimal"
+                      min={unit === "page" ? 0.5 : 1}
+                      step={unit === "page" ? 0.5 : 1}
+                      defaultValue={m?.perDay?.[d] ?? ""}
+                      className={`${inputCls} px-1 text-center`}
+                    />
+                  </Field>
+                ))}
+              </div>
+            </div>
+          ) : (
+          <div className="space-y-2">
+            <Field label={`المقدار اليومي (${unit === "page" ? "صفحات" : "آيات"})`}>
+              <input
+                name="amount"
+                type="number"
+                inputMode="decimal"
+                min={unit === "page" ? 0.5 : 1}
+                step={unit === "page" ? 0.5 : 1}
+                defaultValue={m && !m.perDay ? (m.ayahs ?? m.daily) : ""}
+                className={`${inputCls} w-28 px-2 text-center`}
+              />
+            </Field>
             <span className="mb-1 block text-xs font-bold text-muted">أيام الحفظ</span>
             <div className="flex flex-wrap gap-1">
               {WEEKDAYS.map((label, d) => {
@@ -600,6 +650,7 @@ function HifzPlanPanel({
               })}
             </div>
           </div>
+          )}
           {state?.error && <ErrorNote>{state.error}</ErrorNote>}
           {state?.ok && <p className="text-xs text-present">{state.ok}</p>}
           <Submit className={btn.primary}>{m ? "حفظ التعديل" : "حفظ الخطة"}</Submit>

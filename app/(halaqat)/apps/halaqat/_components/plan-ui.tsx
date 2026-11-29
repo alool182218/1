@@ -350,7 +350,9 @@ export function PlanTables({
           <span key={i}>
             {i > 0 && "، "}
             {t.label && `${t.label} `}
-            {t.plan.dailyAyahs ? `${t.plan.dailyAyahs} آية` : fmtPages(t.plan.daily)} كل يوم دراسة
+            {t.plan.perDay
+              ? "مقدار حسب اليوم"
+              : `${t.plan.dailyAyahs ? `${t.plan.dailyAyahs} آية` : fmtPages(t.plan.daily)} كل يوم دراسة`}
           </span>
         ))}
       </p>

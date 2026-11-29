@@ -109,17 +109,32 @@ export async function saveHifzPlan(studentId: number, _prev: FormState, fd: Form
   const start = toIndex(surah, int(fd, "start_ayah"));
   if (!start) return { error: "اكتب رقم الآية التي يبدأ منها (موجودة في السورة)." };
 
-  const amount = Number(String(fd.get("amount") ?? "").trim() || NaN);
   const unit = fd.get("unit") === "ayah" ? "ayah" : "page";
-  if (unit === "ayah" && !(Number.isInteger(amount) && amount >= 1 && amount <= 300)) {
-    return { error: "اكتب عدد الآيات في اليوم (1 - 300)." };
-  }
-  if (unit === "page" && !(amount >= 0.5 && amount <= 40 && Number.isInteger(amount * 2))) {
-    return { error: "اكتب عدد الصفحات في اليوم (نصف صفحة إلى 40)." };
-  }
+  const valid = (n: number) =>
+    unit === "ayah" ? Number.isInteger(n) && n >= 1 && n <= 300 : n >= 0.5 && n <= 40 && Number.isInteger(n * 2);
+  const badAmount = unit === "ayah" ? "عدد الآيات من 1 إلى 300." : "عدد الصفحات من نصف صفحة إلى 40.";
+  const read = (k: string) => {
+    const v = String(fd.get(k) ?? "").trim();
+    return v ? Number(v) : null;
+  };
 
-  const days = [...new Set(fd.getAll("days").map(Number))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort();
-  if (days.length === 0) return { error: "اختر يوماً واحداً على الأقل." };
+  // On the whole week: one amount on the chosen days. By day: an amount per weekday.
+  const byDay = fd.get("schedule") === "day";
+  let amount = 1;
+  let days: number[] = [];
+  let dayAmounts: (number | null)[] | null = null;
+  if (byDay) {
+    dayAmounts = [0, 1, 2, 3, 4, 5, 6].map((d) => read(`amount_${d}`));
+    if (dayAmounts.some((n) => n !== null && !valid(n))) return { error: badAmount };
+    days = dayAmounts.flatMap((n, d) => (n ? [d] : []));
+    if (days.length === 0) return { error: "اكتب المقدار ليوم واحد على الأقل." };
+  } else {
+    const n = read("amount");
+    if (n === null || !valid(n)) return { error: `اكتب المقدار اليومي: ${badAmount}` };
+    amount = n;
+    days = [...new Set(fd.getAll("days").map(Number))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort();
+    if (days.length === 0) return { error: "اختر يوماً واحداً على الأقل." };
+  }
 
   const { supabase } = await getStaff();
   const { error } = await supabase.from("hq_hifz_plans").upsert(
@@ -128,8 +143,9 @@ export async function saveHifzPlan(studentId: number, _prev: FormState, fd: Form
       direction,
       start_ayah: start,
       daily_pages: unit === "page" ? amount : 1,
-      daily_ayahs: unit === "ayah" ? amount : null,
+      daily_ayahs: unit === "ayah" ? (byDay ? 1 : amount) : null,
       study_days: days,
+      day_amounts: dayAmounts,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "student_id" }
