@@ -231,7 +231,7 @@ function RecordForm({
             </label>
             <span className="font-normal text-muted"> - {recorded.has(part) ? "سُجّل اليوم" : PART[part].hint}</span>
           </legend>
-          {on[part] && <AyahRange prefix={part} initial={initial[part]} juz={part === "moving"} initialMode={modes?.[part]} />}
+          {on[part] && <AyahRange prefix={part} initial={initial[part]} initialMode={modes?.[part]} />}
         </fieldset>
       ))}
 

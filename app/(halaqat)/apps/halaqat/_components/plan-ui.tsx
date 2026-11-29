@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { addDays, formatShort, formatWeekday } from "../_lib/dates";
 import { fmtPages, measure, type Plan, type Range } from "../_lib/plan";
-import { SURAHS, TOTAL_PAGES, ayahRangeLabel, fromIndex, juzFirst, juzLast, pageFirst, pageLast, pageOf, toIndex } from "../_lib/quran";
+import { SURAHS, TOTAL_PAGES, ayahRangeLabel, fromIndex, pageFirst, pageLast, pageOf, toIndex } from "../_lib/quran";
 import { Field, inputCls } from "./ui";
 import { SurahPicker } from "./surah-picker";
 
@@ -47,8 +47,6 @@ export function AyahPoint({
     </div>
   );
 }
-
-const JUZ = Array.from({ length: 30 }, (_, i) => i + 1);
 
 /** How a range is typed: by ayah (beginners) or by page (advanced students). */
 export type RangeMode = "ayah" | "page";
@@ -127,130 +125,126 @@ export function PageInputs({
 }
 
 /**
- * A range typed either by page or by ayah ("من سورة/آية - إلى سورة/آية"), with the
- * choice on top. With `juz`, two quick selects fill it with whole juz. Submits
+ * A range from one surah to another (e.g. الملك to الناس), each end typed as an ayah or
+ * as a page within that surah (البقرة page 1 = its first page). The surahs stay in both
+ * modes; the page / ayah choice sits on the from-to fields. Submits
  * `${prefix}_from_surah`, `_from_ayah`, `_to_surah`, `_to_ayah` and `${prefix}_entry`.
  */
 export function AyahRange({
   prefix,
   initial,
-  juz,
   initialMode = "ayah",
 }: {
   prefix: string;
   initial?: Range | null;
-  juz?: boolean;
   initialMode?: RangeMode;
 }) {
   const [mode, setMode] = useState<RangeMode>(initialMode);
   const a = initial ? fromIndex(initial.from) : null;
   const b = initial ? fromIndex(initial.to) : null;
   const [fs, setFs] = useState(a?.surah ?? 0);
-  const [fa, setFa] = useState(a ? String(a.ayah) : "");
   const [ts, setTs] = useState(b?.surah ?? 0);
+  const [fa, setFa] = useState(a ? String(a.ayah) : "");
   const [ta, setTa] = useState(b ? String(b.ayah) : "");
-  const [fp, setFp] = useState(initial ? String(pageOf(initial.from)) : "");
-  const [tp, setTp] = useState(initial ? String(pageOf(initial.to)) : "");
+  const [fp, setFp] = useState(initial && a ? String(surahPage(a.surah, initial.from)) : "");
+  const [tp, setTp] = useState(initial && b ? String(surahPage(b.surah, initial.to)) : "");
 
-  const from = fs ? toIndex(fs, Number(fa)) : null;
-  const to = ts ? toIndex(ts, Number(ta)) : null;
-  const byPage = mode === "page" ? pagesToRange(fp, tp) : null;
-  const pf = byPage ? fromIndex(byPage.from) : null;
-  const pt = byPage ? fromIndex(byPage.to) : null;
-  const shown = mode === "page" ? byPage : from && to && to >= from ? { from, to } : null;
+  // By page: each end's page counts within its surah, and stays inside it.
+  const fromSurah = fs || ts;
+  const toSurah = ts || fs;
+  const byPage = (() => {
+    if (mode !== "page" || !fromSurah || !toSurah) return null;
+    const f = pageInSurah(fromSurah, Number(fp));
+    const t = pageInSurah(toSurah, Number(tp || fp));
+    return f && t && t.to >= f.from ? { from: f.from, to: t.to } : null;
+  })();
+  const byAyah = mode === "ayah" && fs && ts ? { from: toIndex(fs, Number(fa)), to: toIndex(ts, Number(ta)) } : null;
+  const range = byPage ?? (byAyah?.from && byAyah.to && byAyah.to >= byAyah.from ? { from: byAyah.from, to: byAyah.to } : null);
+  const pf = range ? fromIndex(range.from) : null;
+  const pt = range ? fromIndex(range.to) : null;
 
-  const pickJuz = (n: number, end: "from" | "to") => {
-    const i = end === "from" ? juzFirst(n) : juzLast(n);
-    const p = fromIndex(i);
-    if (end === "from") {
-      setFs(p.surah);
-      setFa(String(p.ayah));
-      setFp(String(pageOf(i)));
-    } else {
-      setTs(p.surah);
-      setTa(String(p.ayah));
-      setTp(String(pageOf(i)));
-    }
-  };
+  const ends = [
+    { label: "من", surah: fs, setSurah: setFs, ayah: fa, setAyah: setFa, page: fp, setPage: setFp, first: true },
+    { label: "إلى", surah: ts, setSurah: setTs, ayah: ta, setAyah: setTa, page: tp, setPage: setTp, first: false },
+  ];
 
   return (
     <div className="space-y-2">
       <input type="hidden" name={`${prefix}_entry`} value={mode} />
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+      {pf && pt && (
+        <>
+          <input type="hidden" name={`${prefix}_from_surah`} value={pf.surah} />
+          <input type="hidden" name={`${prefix}_from_ayah`} value={pf.ayah} />
+          <input type="hidden" name={`${prefix}_to_surah`} value={pt.surah} />
+          <input type="hidden" name={`${prefix}_to_ayah`} value={pt.ayah} />
+        </>
+      )}
+
+      <div className="flex items-center justify-end gap-2">
+        <span className="text-xs font-bold text-muted">من - إلى</span>
         <ModeToggle mode={mode} onChange={setMode} />
-        {juz && (
-          <>
-            <span>اختيار سريع بالأجزاء:</span>
-            {(
-              [
-                ["from", "من الجزء"],
-                ["to", "إلى الجزء"],
-              ] as const
-            ).map(([end, label]) => (
-              <select
-                key={end}
-                aria-label={label}
-                defaultValue=""
-                onChange={(e) => e.target.value && pickJuz(Number(e.target.value), end)}
-                className="h-8 w-24 rounded-md border border-line bg-surface px-2 text-xs outline-none focus:border-primary"
-              >
-                <option value="">{label}</option>
-                {JUZ.map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            ))}
-          </>
-        )}
       </div>
 
-      {mode === "page" ? (
-        <>
-          <PageInputs from={fp} to={tp} onFrom={setFp} onTo={setTp} />
-          {pf && pt && (
-            <>
-              <input type="hidden" name={`${prefix}_from_surah`} value={pf.surah} />
-              <input type="hidden" name={`${prefix}_from_ayah`} value={pf.ayah} />
-              <input type="hidden" name={`${prefix}_to_surah`} value={pt.surah} />
-              <input type="hidden" name={`${prefix}_to_ayah`} value={pt.ayah} />
-            </>
-          )}
-        </>
-      ) : (
-        <div className="grid gap-2 sm:grid-cols-2">
-          <AyahPoint
-            label="من"
-            surah={fs}
-            ayah={fa}
-            names={{ surah: `${prefix}_from_surah`, ayah: `${prefix}_from_ayah` }}
-            onSurah={(id) => {
-              setFs(id);
-              setFa("1");
-            }}
-            onAyah={setFa}
-          />
-          <AyahPoint
-            label="إلى"
-            surah={ts}
-            ayah={ta}
-            names={{ surah: `${prefix}_to_surah`, ayah: `${prefix}_to_ayah` }}
-            onSurah={(id) => {
-              setTs(id);
-              setTa(String(SURAHS[id - 1].ayahs));
-            }}
-            onAyah={setTa}
-          />
-        </div>
-      )}
-      {shown && (
+      <div className="grid gap-2 sm:grid-cols-2">
+        {ends.map((end) => {
+          const info = SURAHS[end.surah - 1];
+          const pages = info ? surahPageCount(info.id) : undefined;
+          return (
+            <div key={end.label} className="grid grid-cols-[1fr_6.5rem] gap-2">
+              <Field label={`${end.label} سورة`}>
+                <SurahPicker
+                  surahs={SURAHS}
+                  value={end.surah}
+                  detail={(s) => `${s.ayahs} آية`}
+                  onChange={(id) => {
+                    end.setSurah(id);
+                    end.setAyah(end.first ? "1" : String(SURAHS[id - 1].ayahs));
+                    end.setPage(end.first ? "1" : String(surahPageCount(id)));
+                  }}
+                />
+              </Field>
+              <Field label={`${end.label} ${mode === "page" ? "صفحة" : "آية"}`}>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={mode === "page" ? pages : info?.ayahs}
+                  value={mode === "page" ? end.page : end.ayah}
+                  onChange={(e) => (mode === "page" ? end.setPage : end.setAyah)(e.target.value)}
+                  className={`${inputCls} px-2 text-center`}
+                />
+              </Field>
+            </div>
+          );
+        })}
+      </div>
+
+      {range && (
         <p className="text-xs text-muted">
-          {ayahRangeLabel(shown.from, shown.to)} - {shown.to - shown.from + 1} آية، {fmtPages(measure(shown.from, shown.to))} تقريباً
+          {ayahRangeLabel(range.from, range.to)} - {range.to - range.from + 1} آية، {fmtPages(measure(range.from, range.to))} تقريباً
         </p>
       )}
     </div>
   );
+}
+
+/** Pages a surah spans in the mushaf. */
+function surahPageCount(surah: number) {
+  const s = SURAHS[surah - 1];
+  return pageOf(s.offset + s.ayahs) - pageOf(s.offset + 1) + 1;
+}
+
+/** Which page of its surah an ayah is on (1 = the surah's first page). */
+function surahPage(surah: number, i: number) {
+  return pageOf(i) - pageOf(SURAHS[surah - 1].offset + 1) + 1;
+}
+
+/** The ayahs of page `n` of a surah, kept inside the surah, or null if out of range. */
+function pageInSurah(surah: number, n: number): Range | null {
+  const s = SURAHS[surah - 1];
+  if (!s || !Number.isInteger(n) || n < 1 || n > surahPageCount(surah)) return null;
+  const p = pageOf(s.offset + 1) + n - 1;
+  return { from: Math.max(pageFirst(p), s.offset + 1), to: Math.min(pageLast(p), s.offset + s.ayahs) };
 }
 
 const pct = (done: number, target: number) => (target > 0 ? Math.min(100, Math.round((done / target) * 100)) : 0);
