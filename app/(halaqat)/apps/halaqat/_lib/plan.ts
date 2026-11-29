@@ -193,11 +193,28 @@ export function planFromRecords(course: Course | null, start: number | null, day
   const inWeek = days.filter((p) => p.day >= wk && p.day <= addDays(wk, 6));
   const inMonth = days.filter((p) => p.day >= month.start && p.day <= month.end);
 
-  // The month in 4 weeks of 7 days from its first day; the last one takes the 1-2 extra days.
+  // The month in 4 school weeks (Sunday to Thursday). A partial week at either end
+  // joins its neighbour, the shorter one first, until there are 4.
+  const spans: { s: string; e: string }[] = [];
+  for (let s = weekStart(month.start); s <= month.end; s = addDays(s, 7)) {
+    spans.push({ s: s < month.start ? month.start : s, e: addDays(s, 6) > month.end ? month.end : addDays(s, 6) });
+  }
+  const studyDays = (x: { s: string; e: string }) => {
+    let n = 0;
+    for (let d = x.s; d <= x.e; d = addDays(d, 1)) if (isStudyDay(d)) n++;
+    return n;
+  };
+  while (spans.length > 4) {
+    if (studyDays(spans[0]) <= studyDays(spans[spans.length - 1])) {
+      spans[1].s = spans[0].s;
+      spans.shift();
+    } else {
+      spans[spans.length - 2].e = spans[spans.length - 1].e;
+      spans.pop();
+    }
+  }
   const weeks: PlanWeek[] = [];
-  for (let n = 0; n < 4; n++) {
-    const s = addDays(month.start, n * 7);
-    const e = n === 3 ? month.end : addDays(s, 6);
+  for (const { s, e } of spans) {
     const list = inMonth.filter((p) => p.day >= s && p.day <= e);
     weeks.push({
       start: s,
