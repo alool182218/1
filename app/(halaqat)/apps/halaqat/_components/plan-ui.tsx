@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { addDays, formatShort, formatWeekday } from "../_lib/dates";
-import { fmtPages, formatHijriMonth, measure, type Plan, type Range } from "../_lib/plan";
+import { fmtPages, measure, type Plan, type Range } from "../_lib/plan";
 import { SURAHS, TOTAL_PAGES, ayahRangeLabel, fromIndex, juzFirst, juzLast, pageFirst, pageLast, pageOf, toIndex } from "../_lib/quran";
 import { Field, inputCls } from "./ui";
 import { SurahPicker } from "./surah-picker";
@@ -311,7 +311,7 @@ export function PlanTables({
       </p>
       <div className="flex flex-wrap gap-3">
         {show.week && <Progress label="الأسبوع" done={plan.week.done} target={plan.week.target} />}
-        {show.month && <Progress label={formatHijriMonth(today)} done={plan.month.done} target={plan.month.target} />}
+        {show.month && <Progress label={plan.month.name} done={plan.month.done} target={plan.month.target} />}
       </div>
 
       <div className="flex gap-1 text-xs" role="tablist">

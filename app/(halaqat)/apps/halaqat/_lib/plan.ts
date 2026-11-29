@@ -143,8 +143,19 @@ export type Plan = {
   daily: number; // pages per study day, from the latest recorded day
   days: PlanDay[]; // this week and this month, day by day
   week: { start: string; done: number; target: number };
-  month: { start: string; end: string; done: number; target: number; weeks: PlanWeek[] };
+  month: { name: string; start: string; end: string; done: number; target: number; weeks: PlanWeek[] };
 };
+
+/**
+ * The school month of a week: the school weeks (Sunday to Thursday) whose Sunday falls
+ * in the same Hijri month, usually 4. Runs from its first Sunday to its last Thursday.
+ */
+function schoolMonth(sunday: string) {
+  const m = hijriMonth(sunday);
+  const sundays: string[] = [];
+  for (let s = weekStart(addDays(m.start, 6)); s <= m.end; s = addDays(s, 7)) sundays.push(s);
+  return { name: formatHijriMonth(sunday), sundays, start: sundays[0], end: addDays(sundays[sundays.length - 1], 4) };
+}
 
 function groupByDay(recs: Rec[]) {
   const by = new Map<string, { ranges: Range[]; size: number }>();
@@ -168,9 +179,11 @@ export function planFromRecords(course: Course | null, start: number | null, day
   const lastDay = recs[recs.length - 1].day;
   const daily = recs.filter((r) => r.day === lastDay).reduce((s, r) => s + measure(r.from, r.to), 0);
 
-  const month = hijriMonth(day);
+  // School weeks run Sunday to Thursday and belong to the Hijri month their Sunday is
+  // in, even when they run into the next month.
   const wk = weekStart(day);
-  const first = wk < month.start ? wk : month.start;
+  const month = schoolMonth(wk);
+  const first = month.start;
   const last = addDays(wk, 6) > month.end ? addDays(wk, 6) : month.end;
   const by = groupByDay(recs.filter((r) => r.day >= first));
 
@@ -193,28 +206,9 @@ export function planFromRecords(course: Course | null, start: number | null, day
   const inWeek = days.filter((p) => p.day >= wk && p.day <= addDays(wk, 6));
   const inMonth = days.filter((p) => p.day >= month.start && p.day <= month.end);
 
-  // The month in 4 school weeks (Sunday to Thursday). A partial week at either end
-  // joins its neighbour, the shorter one first, until there are 4.
-  const spans: { s: string; e: string }[] = [];
-  for (let s = weekStart(month.start); s <= month.end; s = addDays(s, 7)) {
-    spans.push({ s: s < month.start ? month.start : s, e: addDays(s, 6) > month.end ? month.end : addDays(s, 6) });
-  }
-  const studyDays = (x: { s: string; e: string }) => {
-    let n = 0;
-    for (let d = x.s; d <= x.e; d = addDays(d, 1)) if (isStudyDay(d)) n++;
-    return n;
-  };
-  while (spans.length > 4) {
-    if (studyDays(spans[0]) <= studyDays(spans[spans.length - 1])) {
-      spans[1].s = spans[0].s;
-      spans.shift();
-    } else {
-      spans[spans.length - 2].e = spans[spans.length - 1].e;
-      spans.pop();
-    }
-  }
   const weeks: PlanWeek[] = [];
-  for (const { s, e } of spans) {
+  for (const s of month.sundays) {
+    const e = addDays(s, 4);
     const list = inMonth.filter((p) => p.day >= s && p.day <= e);
     weeks.push({
       start: s,
@@ -228,7 +222,14 @@ export function planFromRecords(course: Course | null, start: number | null, day
     daily,
     days,
     week: { start: wk, done: sum(inWeek, "done"), target: sum(inWeek, "done") + sum(inWeek, "planned") },
-    month: { ...month, done: sum(inMonth, "done"), target: sum(inMonth, "done") + sum(inMonth, "planned"), weeks },
+    month: {
+      name: month.name,
+      start: month.start,
+      end: month.end,
+      done: sum(inMonth, "done"),
+      target: sum(inMonth, "done") + sum(inMonth, "planned"),
+      weeks,
+    },
   };
 }
 
