@@ -276,10 +276,12 @@ function Progress({ label, done, target }: { label: string; done: number; target
 function point(i: number, prev?: number) {
   const { info, ayah } = fromIndex(i);
   const same = prev !== undefined && fromIndex(prev).surah === info.id;
-  return `${same ? "" : `${info.name} `}ص ${pageOf(i)} آية ${ayah}`;
+  // Page numbers count within the surah, as when recording (البقرة ص 1 = its first page).
+  const page = pageOf(i) - pageOf(info.offset + 1) + 1;
+  return `${same ? "" : `${info.name} `}ص ${page} آية ${ayah}`;
 }
 
-/** Plan labels by page and ayah: "البقرة ص 3 آية 13 ← ص 11 آية 69". */
+/** Plan labels by page (within the surah) and ayah: "البقرة ص 2 آية 13 ← ص 9 آية 69". */
 const pagedRange = (from: number, to: number) => (from === to ? point(from) : `${point(from)} ← ${point(to, from)}`);
 const pagedRanges = (ranges: Range[]) => ranges.map((r) => pagedRange(r.from, r.to)).join("، ");
 const span = (ranges: Range[]) => (ranges.length ? pagedRange(ranges[0].from, ranges[ranges.length - 1].to) : "");
