@@ -155,6 +155,8 @@ type ManualRow = {
   direction: "forward" | "backward";
   start_ayah: number;
   daily_pages: number;
+  daily_ayahs: number | null;
+  study_days: number[];
   updated_at: string;
 };
 
@@ -173,7 +175,7 @@ async function hifzPlans(supabase: Awaited<ReturnType<typeof getStaff>>["supabas
       .returns<Done[]>(),
     supabase
       .from("hq_hifz_plans")
-      .select("student_id, direction, start_ayah, daily_pages, updated_at")
+      .select("student_id, direction, start_ayah, daily_pages, daily_ayahs, study_days, updated_at")
       .in("student_id", ids)
       .returns<ManualRow[]>(),
   ]);
@@ -211,10 +213,9 @@ async function hifzPlans(supabase: Awaited<ReturnType<typeof getStaff>>["supabas
       const moved = last && lastTo && Date.parse(last.recorded_at) > Date.parse(m.updated_at);
       const start = moved ? nextOnCourse(course, lastTo) : m.start_ayah;
       const daily = Number(m.daily_pages);
-      const schedule = planFromRecords(course, start, day, list, { daily, since: m.updated_at.slice(0, 10) });
-      if (schedule) {
-        out[id] = { schedule, direction: m.direction, manual: { direction: m.direction, start: m.start_ayah, daily } };
-      }
+      const manual = { daily, ayahs: m.daily_ayahs, days: m.study_days };
+      const schedule = planFromRecords(course, start, day, list, { ...manual, since: m.updated_at.slice(0, 10) });
+      if (schedule) out[id] = { schedule, direction: m.direction, manual: { direction: m.direction, start: m.start_ayah, ...manual } };
       continue;
     }
     if (list.length === 0) continue;

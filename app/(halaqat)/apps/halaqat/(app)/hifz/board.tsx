@@ -21,7 +21,13 @@ export type HifzStudentPlan = {
   schedule: Plan;
   direction: "forward" | "backward";
   /** Set when the teacher made a manual plan for this student. */
-  manual: { direction: "forward" | "backward"; start: number; daily: number } | null;
+  manual: {
+    direction: "forward" | "backward";
+    start: number;
+    daily: number;
+    ayahs: number | null;
+    days: number[];
+  } | null;
 };
 type Prefill = { surah: number; from: string; to: string };
 
@@ -223,7 +229,6 @@ export function RecitationBoard({
                   studentId={st.id}
                   sp={sp}
                   surahs={surahs}
-                  last={pos}
                   day={day}
                   show={planView}
                   onClose={() => setOpen(null)}
@@ -454,17 +459,13 @@ function RecitationForm({
 }
 
 
-/** Daily amounts for a manual plan, in pages. */
-const DAILY = [0.5, 1, 1.5, 2, 3, 4, 5, 10, 20];
-const dailyLabel = (p: number) =>
-  p === 0.5 ? "نصف صفحة" : p === 1 ? "صفحة" : p === 1.5 ? "صفحة ونصف" : p === 2 ? "صفحتان" : p === 10 ? "نصف جزء" : p === 20 ? "جزء" : `${p} صفحات`;
+const WEEKDAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 
 /** The plan view: automatic (from the recordings) or manual (set by the teacher). */
 function HifzPlanPanel({
   studentId,
   sp,
   surahs,
-  last,
   day,
   show,
   onClose,
@@ -472,7 +473,6 @@ function HifzPlanPanel({
   studentId: number;
   sp?: HifzStudentPlan;
   surahs: Surah[];
-  last?: LastPosition;
   day: string;
   show: { week: boolean; month: boolean };
   onClose: () => void;
@@ -480,13 +480,13 @@ function HifzPlanPanel({
   const [kind, setKind] = useState<"auto" | "manual">(sp?.manual ? "manual" : "auto");
   const [state, formAction] = useActionState(saveHifzPlan.bind(null, studentId), undefined);
   const m = sp?.manual;
-  // A new manual plan starts right after the last memorized ayah.
-  const lastIdx = last ? toIndex(last.surah, last.to_ayah) : null;
-  const startIdx = m?.start ?? (lastIdx && lastIdx < 6236 ? lastIdx + 1 : null);
-  const start = startIdx ? fromIndex(startIdx) : null;
-  const [direction, setDirection] = useState<"forward" | "backward">(m?.direction ?? sp?.direction ?? "forward");
+  // A new manual plan starts empty (من الناس, Sunday to Thursday); an existing one shows its values.
+  const start = m ? fromIndex(m.start) : null;
+  const [direction, setDirection] = useState<"forward" | "backward">(m?.direction ?? "backward");
   const [startSurah, setStartSurah] = useState(start?.surah ?? 0);
-  const [startAyah, setStartAyah] = useState(start ? String(start.ayah) : "1");
+  const [startAyah, setStartAyah] = useState(start ? String(start.ayah) : "");
+  const [unit, setUnit] = useState<"page" | "ayah">(m?.ayahs ? "ayah" : "page");
+  const [days, setDays] = useState<number[]>(m?.days ?? [0, 1, 2, 3, 4]);
 
   return (
     <div className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
@@ -534,7 +534,7 @@ function HifzPlanPanel({
       ) : (
         <form action={formAction} className="space-y-3 rounded-md border border-line bg-surface p-3">
           <input type="hidden" name="direction" value={direction} />
-          <div className="grid gap-3 sm:grid-cols-[auto_1fr_6rem_9rem] sm:items-end">
+          <div className="grid gap-3 sm:grid-cols-[auto_1fr_6rem_13rem] sm:items-end">
             <Field label="الاتجاه">
               <div className="inline-flex h-9 rounded-md border border-line bg-surface p-0.5 text-xs">
                 {(
@@ -561,10 +561,7 @@ function HifzPlanPanel({
                 surahs={surahs}
                 value={startSurah}
                 detail={(s) => `${s.ayahs} آية`}
-                onChange={(id) => {
-                  setStartSurah(id);
-                  setStartAyah("1");
-                }}
+                onChange={setStartSurah}
               />
             </Field>
             <Field label="آية">
@@ -580,14 +577,47 @@ function HifzPlanPanel({
               />
             </Field>
             <Field label="المقدار اليومي">
-              <select name="daily_pages" defaultValue={m?.daily ?? 1} className={inputCls}>
-                {DAILY.map((p) => (
-                  <option key={p} value={p}>
-                    {dailyLabel(p)}
-                  </option>
-                ))}
-              </select>
+              <div className="flex gap-1">
+                <input
+                  name="amount"
+                  type="number"
+                  inputMode="decimal"
+                  min={unit === "page" ? 0.5 : 1}
+                  step={unit === "page" ? 0.5 : 1}
+                  defaultValue={m ? (m.ayahs ?? m.daily) : ""}
+                  className={`${inputCls} px-2 text-center`}
+                />
+                <input type="hidden" name="unit" value={unit} />
+                <ModeToggle mode={unit} onChange={setUnit} />
+              </div>
             </Field>
+          </div>
+
+          <div>
+            <span className="mb-1 block text-xs font-bold text-muted">أيام الحفظ</span>
+            <div className="flex flex-wrap gap-1">
+              {WEEKDAYS.map((label, d) => {
+                const on = days.includes(d);
+                return (
+                  <label
+                    key={d}
+                    className={`inline-flex h-8 cursor-pointer items-center rounded-md border px-3 text-xs transition-colors ${
+                      on ? "border-transparent bg-primary text-white" : "border-line bg-surface text-muted hover:text-ink"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      name="days"
+                      value={d}
+                      checked={on}
+                      onChange={() => setDays((x) => (on ? x.filter((y) => y !== d) : [...x, d]))}
+                      className="sr-only"
+                    />
+                    {label}
+                  </label>
+                );
+              })}
+            </div>
           </div>
           {state?.error && <ErrorNote>{state.error}</ErrorNote>}
           {state?.ok && <p className="text-xs text-present">{state.ok}</p>}

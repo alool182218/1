@@ -46,6 +46,19 @@ export type Range = { from: number; to: number };
  * of the surah or page, or back to the end of the previous surah rather than leaving
  * just the first ayahs of a new one.
  */
+/** Take exactly `n` ayahs along a course from `start`. */
+export function takeAyahs(course: Course, start: number, n: number) {
+  const ranges: Range[] = [];
+  let cur: number | null = start;
+  for (let k = 0; cur !== null && k < n; k++) {
+    const r = ranges[ranges.length - 1];
+    if (r && cur === r.to + 1) r.to = cur;
+    else ranges.push({ from: cur, to: cur });
+    cur = nextOnCourse(course, cur);
+  }
+  return { ranges, size: ranges.reduce((a, r) => a + measure(r.from, r.to), 0), next: cur };
+}
+
 export function take(course: Course, start: number, pages: number) {
   const limit = course.kind === "cycle" ? course.to - course.from + 1 : TOTAL_AYAHS;
   const seq: number[] = [];
@@ -143,6 +156,8 @@ export type PlanWeek = { start: string; done: number; planned: number; ranges: R
 
 export type Plan = {
   daily: number; // pages per study day, from the latest recorded day
+  /** Set when a manual plan counts its daily amount in ayahs. */
+  dailyAyahs?: number;
   days: PlanDay[]; // this week and this month, day by day
   week: { start: string; done: number; target: number };
   month: { name: string; start: string; end: string; done: number; target: number; weeks: PlanWeek[] };
@@ -182,12 +197,14 @@ export function planFromRecords(
   day: string,
   recs: Rec[],
   /** A manual plan: its daily amount, and the day it was set (days before it are not "missed"). */
-  manual?: { daily: number; since: string }
+  manual?: { daily: number; since: string; ayahs?: number | null; days?: number[] }
 ): Plan | null {
   if (recs.length === 0 && !manual) return null;
   const lastDay = recs[recs.length - 1]?.day;
   const daily = manual?.daily ?? recs.filter((r) => r.day === lastDay).reduce((s, r) => s + measure(r.from, r.to), 0);
   const startedOn = [recs[0]?.day, manual?.since].filter(Boolean).sort()[0] as string;
+  // A manual plan may use its own weekdays; otherwise Sunday to Thursday.
+  const study = (d: string) => (manual?.days ? manual.days.includes(weekday(d)) : isStudyDay(d));
 
   // School weeks run Sunday to Thursday and belong to the Hijri month their Sunday is
   // in, even when they run into the next month.
@@ -203,9 +220,10 @@ export function planFromRecords(
     const g = by.get(d);
     if (d < day || (d === day && g)) {
       if (g) days.push({ day: d, ...g, status: "done" });
-      else if (isStudyDay(d) && d > startedOn) days.push({ day: d, ranges: [], size: 0, status: "missed" });
-    } else if (isStudyDay(d)) {
-      const t = course && pos !== null ? take(course, pos, daily) : null;
+      else if (study(d) && d > startedOn) days.push({ day: d, ranges: [], size: 0, status: "missed" });
+    } else if (study(d)) {
+      const t =
+        course && pos !== null ? (manual?.ayahs ? takeAyahs(course, pos, manual.ayahs) : take(course, pos, daily)) : null;
       days.push({ day: d, ranges: t?.ranges ?? [], size: t?.size ?? 0, status: "planned" });
       pos = t?.next ?? null;
     }
@@ -230,6 +248,7 @@ export function planFromRecords(
 
   return {
     daily,
+    dailyAyahs: manual?.ayahs ?? undefined,
     days,
     week: { start: wk, done: sum(inWeek, "done"), target: sum(inWeek, "done") + sum(inWeek, "planned") },
     month: {

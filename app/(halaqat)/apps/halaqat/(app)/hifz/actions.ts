@@ -98,24 +98,40 @@ export async function deleteRecitation(id: number) {
   refresh();
 }
 
-/** Daily amounts offered for a manual plan, in pages. */
-const DAILY = [0.5, 1, 1.5, 2, 3, 4, 5, 10, 20];
-
-/** Set a manual memorization plan: direction, start and a daily amount. */
+/** Set a manual memorization plan: direction, start, daily amount and weekdays. */
 export async function saveHifzPlan(studentId: number, _prev: FormState, fd: FormData): Promise<FormState> {
   if (!Number.isInteger(studentId)) return { error: "بيانات غير صالحة." };
   const direction = fd.get("direction");
   if (direction !== "forward" && direction !== "backward") return { error: "اختر اتجاه الحفظ." };
+
   const surah = int(fd, "start_surah");
-  const ayah = String(fd.get("start_ayah") ?? "").trim() ? int(fd, "start_ayah") : 1;
-  const start = surah >= 1 && surah <= 114 ? toIndex(surah, ayah) : null;
-  if (!start) return { error: "اختر من أين يبدأ الحفظ (السورة والآية)." };
-  const daily = Number(fd.get("daily_pages"));
-  if (!DAILY.includes(daily)) return { error: "اختر المقدار اليومي." };
+  if (!(surah >= 1 && surah <= 114)) return { error: "اختر السورة التي يبدأ منها." };
+  const start = toIndex(surah, int(fd, "start_ayah"));
+  if (!start) return { error: "اكتب رقم الآية التي يبدأ منها (موجودة في السورة)." };
+
+  const amount = Number(String(fd.get("amount") ?? "").trim() || NaN);
+  const unit = fd.get("unit") === "ayah" ? "ayah" : "page";
+  if (unit === "ayah" && !(Number.isInteger(amount) && amount >= 1 && amount <= 300)) {
+    return { error: "اكتب عدد الآيات في اليوم (1 - 300)." };
+  }
+  if (unit === "page" && !(amount >= 0.5 && amount <= 40 && Number.isInteger(amount * 2))) {
+    return { error: "اكتب عدد الصفحات في اليوم (نصف صفحة إلى 40)." };
+  }
+
+  const days = [...new Set(fd.getAll("days").map(Number))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort();
+  if (days.length === 0) return { error: "اختر يوماً واحداً على الأقل." };
 
   const { supabase } = await getStaff();
   const { error } = await supabase.from("hq_hifz_plans").upsert(
-    { student_id: studentId, direction, start_ayah: start, daily_pages: daily, updated_at: new Date().toISOString() },
+    {
+      student_id: studentId,
+      direction,
+      start_ayah: start,
+      daily_pages: unit === "page" ? amount : 1,
+      daily_ayahs: unit === "ayah" ? amount : null,
+      study_days: days,
+      updated_at: new Date().toISOString(),
+    },
     { onConflict: "student_id" }
   );
   if (error) return { error: "لم تُحفظ الخطة. تأكد من صلاحيتك على هذا الطالب." };
