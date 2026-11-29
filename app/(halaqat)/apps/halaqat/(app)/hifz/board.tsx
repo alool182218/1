@@ -256,12 +256,11 @@ function RecitationForm({
     <form action={formAction} className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
       <input type="hidden" name="entry" value={mode} />
 
-      <div className="grid gap-3 sm:grid-cols-[1fr_13rem_auto] sm:items-end">
-        {mode === "ayah" ? (
-          <Field label="السورة">
+      <div className="grid gap-3 sm:grid-cols-[1fr_16rem_auto] sm:items-end">
+        <Field label="السورة">
             <SurahPicker
               name="surah"
-              required
+              required={mode === "ayah"}
               surahs={surahs}
               value={surahId}
               detail={(s) => `${s.ayahs} آية`}
@@ -272,13 +271,6 @@ function RecitationForm({
               }}
             />
           </Field>
-        ) : (
-          <Field label="تغطي">
-            <div className={`${inputCls} flex items-center truncate text-muted`}>
-              {pages ? ayahRangeLabel(pages.from, pages.to) : "اكتب رقم الصفحة"}
-            </div>
-          </Field>
-        )}
 
         {/* The page / ayah choice sits on the from-to fields it changes. */}
         <div>
@@ -299,8 +291,7 @@ function RecitationForm({
                 aria-label="من آية"
                 value={from}
                 onChange={(e) => setFrom(e.target.value)}
-                className={inputCls}
-                dir="ltr"
+                className={`${inputCls} px-2 text-center`}
               />
               <input
                 name="to_ayah"
@@ -313,8 +304,7 @@ function RecitationForm({
                 aria-label="إلى آية"
                 value={to}
                 onChange={(e) => setTo(e.target.value)}
-                className={inputCls}
-                dir="ltr"
+                className={`${inputCls} px-2 text-center`}
               />
             </div>
           ) : (
@@ -330,8 +320,7 @@ function RecitationForm({
                 aria-label="من صفحة"
                 value={fromPage}
                 onChange={(e) => setFromPage(e.target.value)}
-                className={inputCls}
-                dir="ltr"
+                className={`${inputCls} px-2 text-center`}
               />
               <input
                 name="to_page"
@@ -343,8 +332,7 @@ function RecitationForm({
                 aria-label="إلى صفحة"
                 value={toPage}
                 onChange={(e) => setToPage(e.target.value)}
-                className={inputCls}
-                dir="ltr"
+                className={`${inputCls} px-2 text-center`}
               />
             </div>
           )}
@@ -365,6 +353,11 @@ function RecitationForm({
           </button>
         )}
       </div>
+      {mode === "page" && pages && (
+        <p className="text-xs text-muted">
+          الصفحات تغطي: <b className="text-ink">{ayahRangeLabel(pages.from, pages.to)}</b>
+        </p>
+      )}
       {mode === "ayah" && surah && (
         <p className="text-xs text-muted">
           عدد آيات سورة {surah.name}: <b className="tabular-nums text-ink">{surah.ayahs}</b>
