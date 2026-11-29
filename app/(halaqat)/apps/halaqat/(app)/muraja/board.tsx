@@ -2,26 +2,14 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { CalendarRange, Check, Plus, X } from "lucide-react";
-import { GRADE, GRADES, type Grade } from "../../_lib/hifz";
 import { formatShort, formatWeekday } from "../../_lib/dates";
-import {
-  PART,
-  PARTS,
-  WEEKLY_OPTIONS,
-  amountLabel,
-  juzOf,
-  pagesLabel,
-  type PlanDay,
-  type Review,
-  type ReviewPart,
-  type ReviewPlan,
-} from "../../_lib/review";
+import { SURAHS, ayahRangeLabel, fromIndex, juzOf, pagesIn, toIndex } from "../../_lib/quran";
+import { PART, PARTS, WEEKLY_OPTIONS, amountLabel, type PlanDay, type Review, type ReviewPart, type ReviewPlan } from "../../_lib/review";
 import type { FormState } from "../../_lib/types";
 import { ErrorNote, Field, btn, inputCls } from "../../_components/ui";
 import { Submit } from "../../_components/submit";
 import { ConfirmSubmit } from "../../_components/confirm";
 import { SurahPicker } from "../../_components/surah-picker";
-import { SURAH_PAGES, surahsOnPages } from "../../_lib/quran";
 import { addReviews, deleteReview, deleteReviewPlan, saveReviewPlan } from "./actions";
 
 type Row = { id: number; name: string };
@@ -117,28 +105,25 @@ export function ReviewBoard({
 
               {mine.length > 0 && (
                 <ul className="mt-2 flex flex-wrap gap-1.5 pr-9">
-                  {mine.map((r) => {
-                    const g = GRADE[r.grade];
-                    return (
-                      <li
-                        key={r.id}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-line py-0.5 pl-0.5 pr-2 text-xs"
-                      >
-                        <span className="text-muted">{PART[r.part].label}</span>
-                        <span>{pagesLabel(r.from_page, r.to_page)}</span>
-                        <span className={`rounded px-1.5 py-0.5 ${g.soft}`}>{g.label}</span>
-                        <form action={deleteReview.bind(null, r.id)}>
-                          <ConfirmSubmit
-                            message="حذف هذا التسجيل؟"
-                            aria-label="حذف"
-                            className="flex size-5 items-center justify-center rounded text-muted hover:bg-absent/10 hover:text-absent"
-                          >
-                            <X size={12} strokeWidth={2} />
-                          </ConfirmSubmit>
-                        </form>
-                      </li>
-                    );
-                  })}
+                  {mine.map((r) => (
+                    <li
+                      key={r.id}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-line py-0.5 pl-0.5 pr-2 text-xs"
+                    >
+                      <Check size={12} strokeWidth={2} className="text-present" aria-hidden />
+                      <span className="text-muted">{PART[r.part].label}</span>
+                      <span>{ayahRangeLabel(r.from_ayah, r.to_ayah)}</span>
+                      <form action={deleteReview.bind(null, r.id)}>
+                        <ConfirmSubmit
+                          message="حذف هذا التسجيل؟"
+                          aria-label="حذف"
+                          className="flex size-5 items-center justify-center rounded text-muted hover:bg-absent/10 hover:text-absent"
+                        >
+                          <X size={12} strokeWidth={2} />
+                        </ConfirmSubmit>
+                      </form>
+                    </li>
+                  ))}
                 </ul>
               )}
 
@@ -146,7 +131,7 @@ export function ReviewBoard({
                 <RecordForm
                   action={addReviews.bind(null, halaqaId, day, st.id)}
                   portion={portion}
-                  skip={new Set(mine.map((r) => r.part))}
+                  recorded={new Set(mine.map((r) => r.part))}
                   onClose={close}
                 />
               )}
@@ -165,35 +150,11 @@ function PortionLine({ part, range, planned, done }: { part: ReviewPart; range: 
     <p className="flex items-center gap-1.5 text-xs">
       <span className="w-10 shrink-0 text-muted">{PART[part].label}</span>
       <span className={done ? "text-muted line-through" : ""}>
-        {range ? pagesLabel(range.from, range.to) : part === "moving" ? "لا شيء اليوم" : "-"}
+        {range ? ayahRangeLabel(range.from, range.to) : part === "moving" ? "لا شيء اليوم" : "-"}
       </span>
+      {range && part === "moving" && <span className="text-muted">({pagesIn(range.from, range.to)} ص)</span>}
       {done && <Check size={13} strokeWidth={2} className="text-present" aria-label="تمت" />}
     </p>
-  );
-}
-
-function GradePicker({ value, onChange }: { value: Grade | null; onChange: (g: Grade | null) => void }) {
-  return (
-    <div role="radiogroup" aria-label="التقدير" className="grid grid-cols-5 gap-1">
-      {GRADES.map((g) => {
-        const { label, solid } = GRADE[g];
-        const on = value === g;
-        return (
-          <button
-            key={g}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            onClick={() => onChange(on ? null : g)}
-            className={`h-8 rounded-md border px-1 text-xs transition-colors ${
-              on ? `${solid} border-transparent` : "border-line bg-surface hover:bg-canvas"
-            }`}
-          >
-            {label}
-          </button>
-        );
-      })}
-    </div>
   );
 }
 
@@ -203,39 +164,146 @@ function useCloseOnOk(state: FormState, onClose: () => void) {
   }, [state, onClose]);
 }
 
+/** One end of a range: a searchable surah and an ayah number. */
+function AyahPoint({
+  label,
+  surah,
+  ayah,
+  onSurah,
+  onAyah,
+  names,
+}: {
+  label: string;
+  surah: number;
+  ayah: string;
+  onSurah: (id: number) => void;
+  onAyah: (v: string) => void;
+  names: { surah: string; ayah: string };
+}) {
+  const max = SURAHS[surah - 1]?.ayahs;
+  return (
+    <div className="grid grid-cols-[1fr_5.5rem] gap-2">
+      <Field label={`${label} سورة`}>
+        <SurahPicker
+          name={names.surah}
+          surahs={SURAHS}
+          value={surah}
+          detail={(s) => `${s.ayahs} آية`}
+          onChange={onSurah}
+        />
+      </Field>
+      <Field label="آية">
+        <input
+          name={names.ayah}
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={max}
+          value={ayah}
+          onChange={(e) => onAyah(e.target.value)}
+          className={inputCls}
+          dir="ltr"
+        />
+      </Field>
+    </div>
+  );
+}
+
+/**
+ * "From surah/ayah - to surah/ayah", e.g. العنكبوت 12 to الأحزاب 55.
+ * Submits `${prefix}_from_surah`, `_from_ayah`, `_to_surah`, `_to_ayah`.
+ */
+function AyahRange({ prefix, initial }: { prefix: string; initial?: Range }) {
+  const a = initial ? fromIndex(initial.from) : null;
+  const b = initial ? fromIndex(initial.to) : null;
+  const [fs, setFs] = useState(a?.surah ?? 0);
+  const [fa, setFa] = useState(a ? String(a.ayah) : "");
+  const [ts, setTs] = useState(b?.surah ?? 0);
+  const [ta, setTa] = useState(b ? String(b.ayah) : "");
+
+  const from = fs ? toIndex(fs, Number(fa)) : null;
+  const to = ts ? toIndex(ts, Number(ta)) : null;
+  const summary = from && to && to >= from ? `${ayahRangeLabel(from, to)} - ${pagesIn(from, to)} ص تقريباً` : "";
+
+  return (
+    <div className="space-y-2">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <AyahPoint
+          label="من"
+          surah={fs}
+          ayah={fa}
+          names={{ surah: `${prefix}_from_surah`, ayah: `${prefix}_from_ayah` }}
+          onSurah={(id) => {
+            setFs(id);
+            setFa("1");
+            if (!ts || ts < id) {
+              setTs(id);
+              setTa(String(SURAHS[id - 1].ayahs));
+            }
+          }}
+          onAyah={setFa}
+        />
+        <AyahPoint
+          label="إلى"
+          surah={ts}
+          ayah={ta}
+          names={{ surah: `${prefix}_to_surah`, ayah: `${prefix}_to_ayah` }}
+          onSurah={(id) => {
+            setTs(id);
+            setTa(String(SURAHS[id - 1].ayahs));
+            if (!fs || fs > id) {
+              setFs(id);
+              setFa("1");
+            }
+          }}
+          onAyah={setTa}
+        />
+      </div>
+      {summary && <p className="text-xs text-muted">{summary}</p>}
+    </div>
+  );
+}
+
 function RecordForm({
   action,
   portion,
-  skip,
+  recorded,
   onClose,
 }: {
   action: (prev: FormState, fd: FormData) => Promise<FormState>;
   portion: Record<ReviewPart, Range>;
-  skip: Set<ReviewPart>;
+  recorded: Set<ReviewPart>;
   onClose: () => void;
 }) {
   const [state, formAction] = useActionState(action, undefined);
-  const [grades, setGrades] = useState<Record<ReviewPart, Grade | null>>({ fixed: null, moving: null });
+  // Tick what the plan asks for today and is not recorded yet.
+  const [on, setOn] = useState<Record<ReviewPart, boolean>>({
+    fixed: !!portion.fixed && !recorded.has("fixed"),
+    moving: !!portion.moving && !recorded.has("moving"),
+  });
   useCloseOnOk(state, onClose);
-
-  // Parts already recorded today go last, so the one still due is on top.
-  const order = [...PARTS].sort((a, b) => Number(skip.has(a)) - Number(skip.has(b)));
 
   return (
     <form action={formAction} className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
-      {order.map((part) => (
+      {PARTS.map((part) => (
         <fieldset key={part} className="space-y-2">
-          <input type="hidden" name={`${part}_grade`} value={grades[part] ?? ""} />
           <legend className="text-xs font-bold">
-            {PART[part].label}
-            <span className="font-normal text-muted"> - {skip.has(part) ? "سُجّل اليوم" : PART[part].hint}</span>
+            <label className="inline-flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                name={`${part}_on`}
+                checked={on[part]}
+                onChange={(e) => setOn((s) => ({ ...s, [part]: e.target.checked }))}
+                className="accent-primary"
+              />
+              {PART[part].label}
+            </label>
+            <span className="font-normal text-muted"> - {recorded.has(part) ? "سُجّل اليوم" : PART[part].hint}</span>
           </legend>
-          <PageRange prefix={part} initial={portion[part]} />
-          <GradePicker value={grades[part]} onChange={(g) => setGrades((s) => ({ ...s, [part]: g }))} />
+          {on[part] && <AyahRange prefix={part} initial={portion[part]} />}
         </fieldset>
       ))}
 
-      <p className="text-xs text-muted">يُحفظ فقط الجزء الذي اخترت له تقديراً.</p>
       {state?.error && <ErrorNote>{state.error}</ErrorNote>}
 
       <div className="flex gap-2">
@@ -248,100 +316,15 @@ function RecordForm({
   );
 }
 
-/**
- * From/to pages, filled in by picking surahs (searchable) or typed directly.
- * Submits `${prefix}_from` and `${prefix}_to`.
- */
-function PageRange({ prefix, initial }: { prefix: string; initial?: Range }) {
-  const [from, setFrom] = useState(initial ? String(initial.from) : "");
-  const [to, setTo] = useState(initial ? String(initial.to) : "");
-  const [sFrom, setSFrom] = useState(0);
-  const [sTo, setSTo] = useState(0);
-  const f = Number(from);
-  const t = Number(to);
-  const covers = f >= 1 && t >= f && t <= 604 ? surahsOnPages(f, t) : "";
-
-  return (
-    <div className="space-y-2">
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Field label="من سورة">
-          <SurahPicker
-            surahs={SURAH_PAGES}
-            value={sFrom}
-            detail={(s) => `ص ${s.start}`}
-            onChange={(id) => {
-              const s = SURAH_PAGES[id - 1];
-              setSFrom(id);
-              setFrom(String(s.start));
-              if (!sTo || sTo < id) {
-                setSTo(id);
-                setTo(String(s.end));
-              }
-            }}
-          />
-        </Field>
-        <Field label="إلى سورة">
-          <SurahPicker
-            surahs={SURAH_PAGES}
-            value={sTo}
-            detail={(s) => `ص ${s.end}`}
-            onChange={(id) => {
-              const s = SURAH_PAGES[id - 1];
-              setSTo(id);
-              setTo(String(s.end));
-              if (!sFrom || sFrom > id) {
-                setSFrom(id);
-                setFrom(String(s.start));
-              }
-            }}
-          />
-        </Field>
-      </div>
-      <div className="grid grid-cols-2 gap-2 sm:w-64">
-        <Field label="من صفحة">
-          <input
-            name={`${prefix}_from`}
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={604}
-            value={from}
-            onChange={(e) => {
-              setFrom(e.target.value);
-              setSFrom(0);
-            }}
-            className={inputCls}
-            dir="ltr"
-          />
-        </Field>
-        <Field label="إلى صفحة">
-          <input
-            name={`${prefix}_to`}
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={604}
-            value={to}
-            onChange={(e) => {
-              setTo(e.target.value);
-              setSTo(0);
-            }}
-            className={inputCls}
-            dir="ltr"
-          />
-        </Field>
-      </div>
-      {covers && <p className="text-xs text-muted">{covers}</p>}
-    </div>
-  );
-}
-
 const JUZ = Array.from({ length: 30 }, (_, i) => i + 1);
 
 function PlanPanel({ studentId, sp, onClose }: { studentId: number; sp?: StudentPlan; onClose: () => void }) {
   const [state, formAction] = useActionState(saveReviewPlan.bind(null, studentId), undefined);
   const p = sp?.plan;
   const [hasMoving, setHasMoving] = useState(p ? p.move_from != null : true);
+  const start = sp?.next ? fromIndex(sp.next) : null;
+  const [startSurah, setStartSurah] = useState(start?.surah ?? 0);
+  const [startAyah, setStartAyah] = useState(start ? String(start.ayah) : "");
   useCloseOnOk(state, onClose);
 
   return (
@@ -351,9 +334,9 @@ function PlanPanel({ studentId, sp, onClose }: { studentId: number; sp?: Student
       <form action={formAction} className="space-y-3">
         <fieldset className="space-y-2">
           <legend className="text-xs font-bold">
-            المراجعة الثابتة <span className="font-normal text-muted">- نفس الصفحات كل يوم، اتركها فارغة إن لم توجد</span>
+            المراجعة الثابتة <span className="font-normal text-muted">- نفس المقطع كل يوم، اتركه فارغاً إن لم يوجد</span>
           </legend>
-          <PageRange
+          <AyahRange
             prefix="fixed"
             initial={p?.fixed_from != null && p.fixed_to != null ? { from: p.fixed_from, to: p.fixed_to } : null}
           />
@@ -368,38 +351,51 @@ function PlanPanel({ studentId, sp, onClose }: { studentId: number; sp?: Student
             <span className="font-normal text-muted">- تدور على المحفوظ وتتوزع على أيام الأسبوع</span>
           </legend>
           {hasMoving && (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Field label="من الجزء">
-                <select name="juz_from" required defaultValue={p?.move_from != null ? juzOf(p.move_from) : 1} className={inputCls}>
-                  {JUZ.map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="إلى الجزء">
-                <select name="juz_to" required defaultValue={p?.move_to != null ? juzOf(p.move_to) : 1} className={inputCls}>
-                  {JUZ.map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="المقدار في الأسبوع">
-                <select name="weekly_pages" required defaultValue={p?.weekly_pages ?? 20} className={inputCls}>
-                  {WEEKLY_OPTIONS.map((n) => (
-                    <option key={n} value={n}>
-                      {amountLabel(n)}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="يبدأ من صفحة" hint="فارغ = أول النطاق">
-                <input name="move_start" type="number" inputMode="numeric" min={1} max={604} defaultValue={sp?.next ?? ""} className={inputCls} dir="ltr" />
-              </Field>
-            </div>
+            <>
+              <div className="grid grid-cols-3 gap-2">
+                <Field label="من الجزء">
+                  <select name="juz_from" required defaultValue={p?.move_from != null ? juzOf(p.move_from) : 1} className={inputCls}>
+                    {JUZ.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="إلى الجزء">
+                  <select name="juz_to" required defaultValue={p?.move_to != null ? juzOf(p.move_to) : 1} className={inputCls}>
+                    {JUZ.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="في الأسبوع">
+                  <select name="weekly_pages" required defaultValue={p?.weekly_pages ?? 20} className={inputCls}>
+                    {WEEKLY_OPTIONS.map((n) => (
+                      <option key={n} value={n}>
+                        {amountLabel(n)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+              <div className="sm:w-1/2">
+                <AyahPoint
+                  label="يبدأ من"
+                  surah={startSurah}
+                  ayah={startAyah}
+                  names={{ surah: "start_surah", ayah: "start_ayah" }}
+                  onSurah={(id) => {
+                    setStartSurah(id);
+                    setStartAyah("1");
+                  }}
+                  onAyah={setStartAyah}
+                />
+                <p className="mt-1 text-xs text-muted">فارغ = من أول الأجزاء المختارة</p>
+              </div>
+            </>
           )}
         </fieldset>
 
@@ -413,6 +409,7 @@ function PlanPanel({ studentId, sp, onClose }: { studentId: number; sp?: Student
           {p && (
             <ConfirmSubmit
               formAction={deleteReviewPlan.bind(null, studentId)}
+              formNoValidate
               message="حذف خطة المراجعة لهذا الطالب؟"
               className={`${btn.ghost} mr-auto hover:text-absent`}
             >
@@ -445,8 +442,8 @@ function WeekTable({ sp }: { sp: StudentPlan }) {
             </span>
             {d.from != null ? (
               <>
-                <span className="flex-1">{pagesLabel(d.from, d.to)}</span>
-                <span className="tabular-nums text-muted">{d.to - d.from + 1} ص</span>
+                <span className="flex-1">{ayahRangeLabel(d.from, d.to)}</span>
+                <span className="tabular-nums text-muted">{d.pages} ص</span>
               </>
             ) : (
               <span className="text-muted">اكتمل المقرر</span>

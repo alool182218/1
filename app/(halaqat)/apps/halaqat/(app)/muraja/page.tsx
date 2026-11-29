@@ -5,7 +5,8 @@ import { BookMarked, Users } from "lucide-react";
 import { getStaff } from "../../_lib/auth";
 import { BASE } from "../../_lib/supabase";
 import { addDays, formatDay, formatHijri, isIsoDate, today } from "../../_lib/dates";
-import { nextPage, planWeek, weekStart, type Review, type ReviewPlan } from "../../_lib/review";
+import { pagesIn } from "../../_lib/quran";
+import { nextAyah, planWeek, weekStart, type Review, type ReviewPlan } from "../../_lib/review";
 import { Card, Empty, ErrorNote, Loading, PageHeader, btn } from "../../_components/ui";
 import { DayPicker } from "../day-picker";
 import { ReviewBoard, type StudentPlan } from "./board";
@@ -52,11 +53,11 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
     .order("full_name");
   const ids = (students ?? []).map((s) => s.id);
 
-  type Moving = { student_id: number; day: string; from_page: number; to_page: number; recorded_at: string };
+  type Moving = { student_id: number; day: string; from_ayah: number; to_ayah: number; recorded_at: string };
   const [{ data: records }, { data: plans }, { data: moving }] = await Promise.all([
     supabase
       .from("hq_reviews")
-      .select("id, student_id, day, part, from_page, to_page, grade, note")
+      .select("id, student_id, day, part, from_ayah, to_ayah")
       .eq("halaqa_id", halaqaId)
       .eq("day", day)
       .order("id")
@@ -71,7 +72,7 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
     ids.length
       ? supabase
           .from("hq_reviews")
-          .select("student_id, day, from_page, to_page, recorded_at")
+          .select("student_id, day, from_ayah, to_ayah, recorded_at")
           .in("student_id", ids)
           .eq("part", "moving")
           .lt("day", day)
@@ -87,12 +88,12 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
   const doneThisWeek = new Map<number, number>();
   for (const r of moving ?? []) {
     if (!last.has(r.student_id)) last.set(r.student_id, r);
-    if (r.day >= week) doneThisWeek.set(r.student_id, (doneThisWeek.get(r.student_id) ?? 0) + r.to_page - r.from_page + 1);
+    if (r.day >= week) doneThisWeek.set(r.student_id, (doneThisWeek.get(r.student_id) ?? 0) + pagesIn(r.from_ayah, r.to_ayah));
   }
 
   const byStudent: Record<number, StudentPlan> = {};
   for (const p of plans ?? []) {
-    const next = nextPage(p, last.get(p.student_id));
+    const next = nextAyah(p, last.get(p.student_id));
     const done = doneThisWeek.get(p.student_id) ?? 0;
     byStudent[p.student_id] = {
       plan: p,

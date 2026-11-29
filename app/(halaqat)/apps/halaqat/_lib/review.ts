@@ -1,6 +1,5 @@
 import { addDays } from "./dates";
-import type { Grade } from "./hifz";
-import { surahsOnPages } from "./quran";
+import { pageLast, pageOf, pagesIn } from "./quran";
 
 export type ReviewPart = "fixed" | "moving";
 export const PARTS: ReviewPart[] = ["fixed", "moving"];
@@ -8,8 +7,8 @@ export const PART: Record<ReviewPart, { label: string; hint: string }> = {
   fixed: { label: "ثابت", hint: "يُراجع كل يوم" },
   moving: { label: "متحرك", hint: "يتقدّم كل يوم حسب الخطة" },
 };
-export const isPart = (v: unknown): v is ReviewPart => v === "fixed" || v === "moving";
 
+/** All positions are global ayah indexes (1 - 6236); see _lib/quran. */
 export type ReviewPlan = {
   student_id: number;
   fixed_from: number | null;
@@ -26,31 +25,12 @@ export type Review = {
   student_id: number;
   day: string;
   part: ReviewPart;
-  from_page: number;
-  to_page: number;
-  grade: Grade;
-  note: string | null;
+  from_ayah: number;
+  to_ayah: number;
 };
 
-/** Madinah mushaf: 604 pages; juz 1 is pages 1-21, then 20 pages each, juz 30 ends at 604. */
-export const PAGES = 604;
+/** The moving review's weekly pace is set in pages; a juz is 20 pages. */
 export const JUZ_PAGES = 20;
-export const juzStart = (n: number) => (n <= 1 ? 1 : (n - 1) * JUZ_PAGES + 2);
-export const juzEnd = (n: number) => (n >= 30 ? PAGES : juzStart(n + 1) - 1);
-export const juzOf = (page: number) => (page <= 21 ? 1 : Math.min(30, Math.floor((page - 2) / JUZ_PAGES) + 1));
-
-/** "الجزء 30 · النبأ - الناس", or "ص 562-571 · الملك - الحاقة". */
-export function pagesLabel(from: number, to: number) {
-  const a = juzOf(from);
-  const b = juzOf(to);
-  const whole = from === juzStart(a) && to === juzEnd(b);
-  const pages = from === to ? `ص ${from}` : `ص ${from}-${to}`;
-  const head = !whole ? pages : a === b ? `الجزء ${a}` : `الأجزاء ${a}-${b}`;
-  const names = surahsOnPages(from, to);
-  return names ? `${head} · ${names}` : head;
-}
-
-/** Weekly amounts offered for the moving review, in pages. */
 export const WEEKLY_OPTIONS = [10, 20, 40, 60, 80, 100, 120, 140, 160, 200];
 
 export function amountLabel(pages: number) {
@@ -76,20 +56,21 @@ export function studyDaysLeft(day: string) {
   return out;
 }
 
-export type PlanDay = { day: string; from: number; to: number } | { day: string; from: null; to: null };
+export type PlanDay = { day: string; from: number; to: number; pages: number } | { day: string; from: null };
 
 /** Where the moving review continues: right after the last one, wrapping inside the range. */
-export function nextPage(plan: ReviewPlan, last?: { to_page: number; recorded_at: string }) {
+export function nextAyah(plan: ReviewPlan, last?: { to_ayah: number; recorded_at: string }) {
   const { move_from, move_to, move_start } = plan;
   if (move_from == null || move_to == null || move_start == null) return null;
   const fresh = last && Date.parse(last.recorded_at) > Date.parse(plan.updated_at);
-  const p = fresh && last ? last.to_page + 1 : move_start;
+  const p = fresh && last ? last.to_ayah + 1 : move_start;
   return p < move_from || p > move_to ? move_from : p;
 }
 
 /**
- * Split what is left of this week's moving review over the remaining study days.
- * Missed or short days are spread over the days after them automatically.
+ * Split what is left of this week's moving review (in pages) over the remaining
+ * study days. Each day ends at the end of a page; missed or short days are
+ * spread over the days after them automatically.
  */
 export function planWeek(plan: ReviewPlan, next: number, doneThisWeek: number, day: string): PlanDay[] {
   const { move_from, move_to, weekly_pages } = plan;
@@ -97,14 +78,15 @@ export function planWeek(plan: ReviewPlan, next: number, doneThisWeek: number, d
   const days = studyDaysLeft(day);
   let remaining = Math.max(0, weekly_pages - doneThisWeek);
   let p = next;
-  return days.map((d, i) => {
+  return days.map((d, i): PlanDay => {
     const n = Math.ceil(remaining / (days.length - i));
-    if (n <= 0) return { day: d, from: null, to: null };
+    if (n <= 0) return { day: d, from: null };
     if (p < move_from || p > move_to) p = move_from;
     const from = p;
-    const to = Math.min(from + n - 1, move_to);
-    remaining -= to - from + 1;
+    const to = Math.min(pageLast(pageOf(from) + n - 1), move_to);
+    const pages = pagesIn(from, to);
+    remaining -= pages;
     p = to + 1;
-    return { day: d, from, to };
+    return { day: d, from, to, pages };
   });
 }
