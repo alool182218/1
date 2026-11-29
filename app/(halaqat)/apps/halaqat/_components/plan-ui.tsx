@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { addDays, formatShort, formatWeekday } from "../_lib/dates";
 import { fmtPages, formatHijriMonth, measure, type Plan, type Range } from "../_lib/plan";
-import { SURAHS, ayahLabel, ayahRangeLabel, fromIndex, juzFirst, juzLast, toIndex } from "../_lib/quran";
+import { SURAHS, ayahRangeLabel, fromIndex, juzFirst, juzLast, pageOf, toIndex } from "../_lib/quran";
 import { Field, inputCls } from "./ui";
 import { SurahPicker } from "./surah-picker";
 
@@ -149,8 +149,17 @@ function Progress({ label, done, target }: { label: string; done: number; target
   );
 }
 
-const span = (ranges: Range[]) =>
-  ranges.length ? `${ayahLabel(ranges[0].from)} ← ${ayahLabel(ranges[ranges.length - 1].to)}` : "";
+/** "البقرة ص 3 آية 13": the surah name is left out when it repeats the previous point. */
+function point(i: number, prev?: number) {
+  const { info, ayah } = fromIndex(i);
+  const same = prev !== undefined && fromIndex(prev).surah === info.id;
+  return `${same ? "" : `${info.name} `}ص ${pageOf(i)} آية ${ayah}`;
+}
+
+/** Plan labels by page and ayah: "البقرة ص 3 آية 13 ← ص 11 آية 69". */
+const pagedRange = (from: number, to: number) => (from === to ? point(from) : `${point(from)} ← ${point(to, from)}`);
+const pagedRanges = (ranges: Range[]) => ranges.map((r) => pagedRange(r.from, r.to)).join("، ");
+const span = (ranges: Range[]) => (ranges.length ? pagedRange(ranges[0].from, ranges[ranges.length - 1].to) : "");
 
 /**
  * The plan built from the records: this week day by day and this (Hijri) month
@@ -199,7 +208,7 @@ export function PlanTables({ plan, today }: { plan: Plan; today: string }) {
                   {formatWeekday(d.day)} <span className="text-muted">{formatShort(d.day)}</span>
                 </span>
                 <span className={`flex-1 ${d.status === "done" ? "text-present" : ""}`}>
-                  {d.status === "missed" ? <span className="text-absent">لم يُسجّل</span> : rangesLabel(d.ranges) || "-"}
+                  {d.status === "missed" ? <span className="text-absent">لم يُسجّل</span> : pagedRanges(d.ranges) || "-"}
                 </span>
                 {d.size > 0 && (
                   <span className={`tabular-nums ${d.status === "done" ? "text-present" : "text-muted"}`}>
