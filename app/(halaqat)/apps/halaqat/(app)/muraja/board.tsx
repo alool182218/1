@@ -14,7 +14,13 @@ import { addReviews, deleteReview, updateReview } from "./actions";
 
 type Row = { id: number; name: string };
 /** Built from the records: the fixed portion repeats, the moving one goes on. */
-export type StudentPlan = { fixed: Range | null; moving: Plan | null; modes: Record<ReviewPart, RangeMode> };
+export type StudentPlan = {
+  fixed: Range | null;
+  /** The fixed portion as a plan (repeats every study day), for the plan tables. */
+  fixedPlan: Plan | null;
+  moving: Plan | null;
+  modes: Record<ReviewPart, RangeMode>;
+};
 type Panel = { id: number; mode: "record" | "plan" | "edit"; rec?: number } | null;
 type Portion = { fixed: Range | null; moving: { ranges: Range[]; size: number } | null };
 
@@ -102,7 +108,7 @@ export function ReviewBoard({
                 </div>
                 {!isOpen && (
                   <div className="flex shrink-0 gap-1.5">
-                    {planView.on && sp?.moving && (planView.week || planView.month) && (
+                    {planView.on && (sp?.moving || sp?.fixedPlan) && (planView.week || planView.month) && (
                       <button
                         type="button"
                         onClick={() => setPanel({ id: st.id, mode: "plan" })}
@@ -169,13 +175,17 @@ export function ReviewBoard({
                   onClose={close}
                 />
               )}
-              {isOpen === "plan" && sp?.moving && (
+              {isOpen === "plan" && (sp?.moving || sp?.fixedPlan) && (
                 <div className="mt-3 space-y-2 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
-                  <p className="text-xs font-bold">خطة المراجعة المتحركة</p>
-                  <PlanTables plan={sp.moving} today={day} show={planView} />
-                  {sp.fixed && (
-                    <p className="text-xs text-muted">الثابت كل يوم: {ayahRangeLabel(sp.fixed.from, sp.fixed.to)}</p>
-                  )}
+                  <p className="text-xs font-bold">خطة المراجعة</p>
+                  <PlanTables
+                    tracks={[
+                      ...(sp.fixedPlan ? [{ label: "ثابت", plan: sp.fixedPlan }] : []),
+                      ...(sp.moving ? [{ label: "متحرك", plan: sp.moving }] : []),
+                    ]}
+                    today={day}
+                    show={planView}
+                  />
                   <button type="button" onClick={close} className={btn.ghost}>
                     إغلاق
                   </button>

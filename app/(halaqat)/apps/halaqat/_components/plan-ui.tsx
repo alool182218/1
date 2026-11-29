@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { addDays, formatShort, formatWeekday } from "../_lib/dates";
-import { fmtPages, measure, type Plan, type Range } from "../_lib/plan";
+import { fmtPages, measure, type Plan, type PlanDay, type PlanWeek, type Range } from "../_lib/plan";
 import { SURAHS, TOTAL_PAGES, ayahRangeLabel, fromIndex, pageFirst, pageLast, pageOf, toIndex } from "../_lib/quran";
 import { Field, inputCls } from "./ui";
 import { SurahPicker } from "./surah-picker";
@@ -266,47 +266,102 @@ function Progress({ label, done, target }: { label: string; done: number; target
   );
 }
 
-/** "البقرة ص 3 آية 13": the surah name is left out when it repeats the previous point. */
+/** "البقرة صفحة 3 آية 13": the page counts within the surah; the name is left out when it repeats. */
 function point(i: number, prev?: number) {
   const { info, ayah } = fromIndex(i);
   const same = prev !== undefined && fromIndex(prev).surah === info.id;
-  // Page numbers count within the surah, as when recording (البقرة ص 1 = its first page).
+  // Page numbers count within the surah, as when recording (البقرة صفحة 1 = its first page).
   const page = pageOf(i) - pageOf(info.offset + 1) + 1;
-  return `${same ? "" : `${info.name} `}ص ${page} آية ${ayah}`;
+  return `${same ? "" : `${info.name} `}صفحة ${page} آية ${ayah}`;
 }
 
-/** Plan labels by page (within the surah) and ayah: "البقرة ص 2 آية 13 ← ص 9 آية 69". */
+/** Plan labels by page and ayah: "البقرة صفحة 2 آية 13 ← صفحة 9 آية 69". */
 const pagedRange = (from: number, to: number) => (from === to ? point(from) : `${point(from)} ← ${point(to, from)}`);
 const pagedRanges = (ranges: Range[]) => ranges.map((r) => pagedRange(r.from, r.to)).join("، ");
 const span = (ranges: Range[]) => (ranges.length ? pagedRange(ranges[0].from, ranges[ranges.length - 1].to) : "");
 
+/** One plan shown in the tables, e.g. the fixed and the moving review side by side. */
+export type PlanTrack = { label?: string; plan: Plan };
+
+function DayLine({ label, day }: { label?: string; day?: PlanDay }) {
+  return (
+    <div className="flex items-start gap-2">
+      {label && <span className="w-10 shrink-0 text-muted">{label}</span>}
+      <span className={`flex-1 ${day?.status === "done" ? "text-present" : ""}`}>
+        {!day ? "-" : day.status === "missed" ? <span className="text-absent">لم يُسجّل</span> : pagedRanges(day.ranges) || "-"}
+      </span>
+      {day && day.size > 0 && (
+        <span className={`shrink-0 tabular-nums ${day.status === "done" ? "text-present" : "text-muted"}`}>
+          {day.status === "done" && "تم "}
+          {fmtPages(day.size)}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function WeekLine({ label, week }: { label?: string; week?: PlanWeek }) {
+  return (
+    <div className="flex items-start gap-2">
+      {label && <span className="w-10 shrink-0 text-muted">{label}</span>}
+      <span className="flex-1">{week ? span(week.ranges) : ""}</span>
+      <span className="shrink-0 tabular-nums text-muted">
+        {!week || (week.done === 0 && week.planned === 0) ? (
+          "-"
+        ) : (
+          <>
+            {week.done > 0 && <span className="text-present">تم {fmtPages(week.done)}</span>}
+            {week.done > 0 && week.planned > 0 && " + "}
+            {week.planned > 0 && fmtPages(week.planned)}
+          </>
+        )}
+      </span>
+    </div>
+  );
+}
+
 /**
- * The plan built from the records: this week day by day and this (Hijri) month
- * week by week, with what was done and what is planned next.
+ * Plans built from the records: this week day by day and this (Hijri) month week by
+ * week, with what was done and what is planned next. Several tracks (fixed and
+ * moving review) show as labelled lines in the same rows.
  */
 export function PlanTables({
-  plan,
+  tracks,
   today,
   show = { week: true, month: true },
 }: {
-  plan: Plan;
+  tracks: PlanTrack[];
   today: string;
   /** Which of the weekly and monthly plans are turned on. */
   show?: { week: boolean; month: boolean };
 }) {
   const [tab, setTab] = useState<"week" | "month">(show.week ? "week" : "month");
-  const weekEnd = addDays(plan.week.start, 7);
-  const week = plan.days.filter((d) => d.day >= plan.week.start && d.day < weekEnd);
+  const main = tracks[0].plan;
+  const weekEnd = addDays(main.week.start, 7);
+  const days = [...new Set(tracks.flatMap((t) => t.plan.days.map((d) => d.day)))]
+    .filter((d) => d >= main.week.start && d < weekEnd)
+    .sort();
 
   return (
     <div className="space-y-2">
       <p className="text-xs text-muted">
-        مبنية تلقائياً من التسجيل: {fmtPages(plan.daily)} كل يوم دراسة، تكمل من حيث وقف.
+        مبنية تلقائياً من التسجيل، تكمل من حيث وقف:{" "}
+        {tracks.map((t, i) => (
+          <span key={i}>
+            {i > 0 && "، "}
+            {t.label && `${t.label} `}
+            {fmtPages(t.plan.daily)} كل يوم دراسة
+          </span>
+        ))}
       </p>
-      <div className="flex flex-wrap gap-3">
-        {show.week && <Progress label="الأسبوع" done={plan.week.done} target={plan.week.target} />}
-        {show.month && <Progress label={plan.month.name} done={plan.month.done} target={plan.month.target} />}
-      </div>
+      {tracks.map((t, i) => (
+        <div key={i} className="flex flex-wrap gap-3">
+          {show.week && <Progress label={`${t.label ? `${t.label} - ` : ""}الأسبوع`} done={t.plan.week.done} target={t.plan.week.target} />}
+          {show.month && (
+            <Progress label={`${t.label ? `${t.label} - ` : ""}${t.plan.month.name}`} done={t.plan.month.done} target={t.plan.month.target} />
+          )}
+        </div>
+      ))}
 
       <div className="flex gap-1 text-xs" role="tablist">
         {(
@@ -317,53 +372,46 @@ export function PlanTables({
         )
           .filter(([k]) => show[k])
           .map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            role="tab"
-            aria-selected={tab === k}
-            onClick={() => setTab(k)}
-            className={`h-7 rounded-md px-2.5 ${tab === k ? "bg-primary-soft font-bold text-primary" : "text-muted hover:bg-canvas"}`}
-          >
-            {label}
-          </button>
-        ))}
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={tab === k}
+              onClick={() => setTab(k)}
+              className={`h-7 rounded-md px-2.5 ${tab === k ? "bg-primary-soft font-bold text-primary" : "text-muted hover:bg-canvas"}`}
+            >
+              {label}
+            </button>
+          ))}
       </div>
 
       <ul className="divide-y divide-line overflow-hidden rounded-md border border-line bg-surface text-xs">
         {tab === "week"
-          ? week.map((d) => (
-              <li key={d.day} className={`flex items-center gap-3 px-2.5 py-1.5 ${d.day === today ? "bg-primary-soft/40" : ""}`}>
+          ? days.map((d) => (
+              <li key={d} className={`flex items-start gap-3 px-2.5 py-1.5 ${d === today ? "bg-primary-soft/40" : ""}`}>
                 <span className="w-24 shrink-0">
-                  {formatWeekday(d.day)} <span className="text-muted">{formatShort(d.day)}</span>
+                  {formatWeekday(d)} <span className="text-muted">{formatShort(d)}</span>
                 </span>
-                <span className={`flex-1 ${d.status === "done" ? "text-present" : ""}`}>
-                  {d.status === "missed" ? <span className="text-absent">لم يُسجّل</span> : pagedRanges(d.ranges) || "-"}
-                </span>
-                {d.size > 0 && (
-                  <span className={`tabular-nums ${d.status === "done" ? "text-present" : "text-muted"}`}>
-                    {d.status === "done" && "تم "}
-                    {fmtPages(d.size)}
-                  </span>
-                )}
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  {tracks.map((t, i) => (
+                    <DayLine key={i} label={t.label} day={t.plan.days.find((x) => x.day === d)} />
+                  ))}
+                </div>
               </li>
             ))
-          : plan.month.weeks.map((w, i) => (
-              <li key={w.start} className="flex items-center gap-3 px-2.5 py-1.5">
+          : main.month.weeks.map((w, n) => (
+              <li key={w.start} className="flex items-start gap-3 px-2.5 py-1.5">
                 <span className="w-24 shrink-0">
-                  الأسبوع {i + 1} <span className="text-muted">{formatShort(w.start)}</span>
+                  الأسبوع {n + 1} <span className="text-muted">{formatShort(w.start)}</span>
                 </span>
-                <span className="flex-1">{span(w.ranges)}</span>
-                <span className="tabular-nums text-muted">
-                  {w.done > 0 && <span className="text-present">تم {fmtPages(w.done)}</span>}
-                  {w.done > 0 && w.planned > 0 && " + "}
-                  {w.planned > 0 && fmtPages(w.planned)}
-                  {w.done === 0 && w.planned === 0 && "-"}
-                </span>
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  {tracks.map((t, i) => (
+                    <WeekLine key={i} label={t.label} week={t.plan.month.weeks.find((x) => x.start === w.start)} />
+                  ))}
+                </div>
               </li>
             ))}
       </ul>
     </div>
   );
 }
-

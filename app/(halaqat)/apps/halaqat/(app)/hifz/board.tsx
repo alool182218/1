@@ -218,7 +218,7 @@ export function RecitationBoard({
                       - {sp.direction === "forward" ? "من الفاتحة نزولاً" : "من الناس صعوداً"}
                     </span>
                   </p>
-                  <PlanTables plan={sp.schedule} today={day} show={planView} />
+                  <PlanTables tracks={[{ plan: sp.schedule }]} today={day} show={planView} />
                   <button type="button" onClick={() => setOpen(null)} className={btn.ghost}>
                     إغلاق
                   </button>

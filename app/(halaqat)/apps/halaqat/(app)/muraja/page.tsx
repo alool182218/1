@@ -114,7 +114,9 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
   }
   const extent = new Map<number, { from: number; to: number }>();
   for (const [id, from] of movingStart) {
-    extent.set(id, { from, to: Math.max(movingEnd.get(id) ?? 0, hifzEnd.get(id) ?? TOTAL_AYAHS) });
+    const end = movingEnd.get(id) ?? from;
+    const memorized = hifzEnd.get(id);
+    extent.set(id, { from, to: memorized && memorized >= end ? memorized : TOTAL_AYAHS });
   }
 
   // History is newest first: the first row per student and part is the last recording.
@@ -138,6 +140,11 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
     plans[id] = {
       modes: { fixed: modes.get(`${id}-fixed`) ?? "ayah", moving: modes.get(`${id}-moving`) ?? "ayah" },
       fixed: settings.review_plan && lastFixed ? { from: lastFixed.from, to: lastFixed.to } : null,
+      // The fixed portion repeats: a loop over exactly that portion.
+      fixedPlan:
+        settings.review_plan && lastFixed
+          ? planFromRecords({ kind: "cycle", from: lastFixed.from, to: lastFixed.to }, lastFixed.from, day, fixed)
+          : null,
       moving: !settings.review_plan ? null : planFromRecords(course, course && lastMoving ? nextOnCourse(course, lastMoving.to) : null, day, moving),
     };
   }

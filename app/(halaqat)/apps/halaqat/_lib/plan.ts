@@ -61,7 +61,9 @@ export function take(course: Course, start: number, pages: number) {
   const last = seq[seq.length - 1];
   const { info } = fromIndex(last);
   const surahEnd = info.offset + info.ayahs;
-  let moved = false;
+  // A whole loop (e.g. the fixed review) is taken as it is, without moving the cut.
+  const whole = seq.length >= limit;
+  let moved = whole;
 
   // On to the nearest surah or page end, if it is close.
   if (cur === last + 1 && seq.length < limit) {
