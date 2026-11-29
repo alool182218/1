@@ -10,7 +10,7 @@ import { SurahPicker } from "../../_components/surah-picker";
 import { fmtPages, type Plan, type Range } from "../../_lib/plan";
 import { ayahRangeLabel, fromIndex, pageOf, toIndex } from "../../_lib/quran";
 import type { FormState } from "../../_lib/types";
-import { ModeToggle, PageInputs, PlanTables, pagesToRange, rangesLabel, type RangeMode } from "../../_components/plan-ui";
+import { ModeToggle, PlanTables, pagesToRange, rangesLabel, type RangeMode } from "../../_components/plan-ui";
 import { addRecitation, deleteRecitation } from "./actions";
 
 type Row = { id: number; name: string };
@@ -255,21 +255,9 @@ function RecitationForm({
   return (
     <form action={formAction} className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
       <input type="hidden" name="entry" value={mode} />
-      <ModeToggle mode={mode} onChange={setMode} />
 
-      {mode === "page" ? (
-        <div className="space-y-1">
-          <PageInputs
-            from={fromPage}
-            to={toPage}
-            onFrom={setFromPage}
-            onTo={setToPage}
-            names={{ from: "from_page", to: "to_page" }}
-          />
-          {pages && <p className="text-xs text-muted">{ayahRangeLabel(pages.from, pages.to)}</p>}
-        </div>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-[1fr_6rem_6rem_auto] sm:items-end">
+      <div className="grid gap-3 sm:grid-cols-[1fr_13rem_auto] sm:items-end">
+        {mode === "ayah" ? (
           <Field label="السورة">
             <SurahPicker
               name="surah"
@@ -284,34 +272,85 @@ function RecitationForm({
               }}
             />
           </Field>
-          <Field label="من آية">
-            <input
-              name="from_ayah"
-              type="number"
-              inputMode="numeric"
-              required
-              min={1}
-              max={max}
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-              className={inputCls}
-              dir="ltr"
-            />
+        ) : (
+          <Field label="تغطي">
+            <div className={`${inputCls} flex items-center truncate text-muted`}>
+              {pages ? ayahRangeLabel(pages.from, pages.to) : "اكتب رقم الصفحة"}
+            </div>
           </Field>
-          <Field label="إلى آية">
-            <input
-              name="to_ayah"
-              type="number"
-              inputMode="numeric"
-              required
-              min={Number(from) || 1}
-              max={max}
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-              className={inputCls}
-              dir="ltr"
-            />
-          </Field>
+        )}
+
+        {/* The page / ayah choice sits on the from-to fields it changes. */}
+        <div>
+          <div className="mb-1 flex items-center gap-2">
+            <span className="text-xs font-bold text-muted">من - إلى</span>
+            <ModeToggle mode={mode} onChange={setMode} />
+          </div>
+          {mode === "ayah" ? (
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                name="from_ayah"
+                type="number"
+                inputMode="numeric"
+                required
+                min={1}
+                max={max}
+                placeholder="من آية"
+                aria-label="من آية"
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
+                className={inputCls}
+                dir="ltr"
+              />
+              <input
+                name="to_ayah"
+                type="number"
+                inputMode="numeric"
+                required
+                min={Number(from) || 1}
+                max={max}
+                placeholder="إلى آية"
+                aria-label="إلى آية"
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+                className={inputCls}
+                dir="ltr"
+              />
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                name="from_page"
+                type="number"
+                inputMode="numeric"
+                required
+                min={1}
+                max={604}
+                placeholder="من صفحة"
+                aria-label="من صفحة"
+                value={fromPage}
+                onChange={(e) => setFromPage(e.target.value)}
+                className={inputCls}
+                dir="ltr"
+              />
+              <input
+                name="to_page"
+                type="number"
+                inputMode="numeric"
+                min={Number(fromPage) || 1}
+                max={604}
+                placeholder="إلى صفحة"
+                aria-label="إلى صفحة"
+                value={toPage}
+                onChange={(e) => setToPage(e.target.value)}
+                className={inputCls}
+                dir="ltr"
+              />
+            </div>
+          )}
+        </div>
+
+        {mode === "ayah" && (
           <button
             type="button"
             disabled={!surah}
@@ -324,8 +363,8 @@ function RecitationForm({
           >
             السورة كاملة
           </button>
-        </div>
-      )}
+        )}
+      </div>
       {mode === "ayah" && surah && (
         <p className="text-xs text-muted">
           عدد آيات سورة {surah.name}: <b className="tabular-nums text-ink">{surah.ayahs}</b>
