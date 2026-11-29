@@ -193,11 +193,14 @@ export function planFromRecords(course: Course | null, start: number | null, day
   const inWeek = days.filter((p) => p.day >= wk && p.day <= addDays(wk, 6));
   const inMonth = days.filter((p) => p.day >= month.start && p.day <= month.end);
 
+  // The month in 4 weeks of 7 days from its first day; the last one takes the 1-2 extra days.
   const weeks: PlanWeek[] = [];
-  for (let s = weekStart(month.start); s <= month.end; s = addDays(s, 7)) {
-    const list = inMonth.filter((p) => p.day >= s && p.day <= addDays(s, 6));
+  for (let n = 0; n < 4; n++) {
+    const s = addDays(month.start, n * 7);
+    const e = n === 3 ? month.end : addDays(s, 6);
+    const list = inMonth.filter((p) => p.day >= s && p.day <= e);
     weeks.push({
-      start: s < month.start ? month.start : s,
+      start: s,
       done: sum(list, "done"),
       planned: sum(list, "planned"),
       ranges: list.filter((p) => p.status === "planned").flatMap((p) => p.ranges),
