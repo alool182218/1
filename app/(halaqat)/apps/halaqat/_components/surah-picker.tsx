@@ -95,7 +95,7 @@ export function SurahPicker<T extends Item>({
         <ul
           id={listId}
           role="listbox"
-          className="absolute inset-x-0 top-full z-20 mt-1 max-h-60 overflow-y-auto rounded-md border border-line bg-surface py-1 shadow-lg"
+          className="absolute inset-x-0 top-full z-20 mt-1 max-h-[min(28rem,70vh)] overflow-y-auto rounded-md border border-line bg-surface py-1 shadow-lg"
         >
           {results.length === 0 ? (
             <li className="px-3 py-2 text-xs text-muted">لا توجد سورة بهذا الاسم</li>

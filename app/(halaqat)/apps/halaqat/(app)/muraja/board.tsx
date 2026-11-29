@@ -66,7 +66,7 @@ export function ReviewBoard({
         <span className="text-muted">الخطة تُبنى تلقائياً من التسجيل - أيام الدراسة من الأحد إلى الخميس - الشهر هجري</span>
       </div>
 
-      <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
+      <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
         {students.map((st, i) => {
           const sp = plans[st.id];
           const mine = records.filter((r) => r.student_id === st.id);

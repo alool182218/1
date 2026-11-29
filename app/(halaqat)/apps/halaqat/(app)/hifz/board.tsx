@@ -107,7 +107,7 @@ export function RecitationBoard({
         </span>
       </div>
 
-      <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
+      <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
         {students.map((st, i) => {
           const mine = records.filter((r) => r.student_id === st.id);
           const pos = last[st.id];
@@ -482,7 +482,7 @@ function HifzPlanPanel({
   const m = sp?.manual;
   // A new manual plan starts empty (من الناس, Sunday to Thursday); an existing one shows its values.
   const start = m ? fromIndex(m.start) : null;
-  const [direction, setDirection] = useState<"forward" | "backward">(m?.direction ?? "backward");
+  const direction = m?.direction ?? sp?.direction ?? "backward";
   const [startSurah, setStartSurah] = useState(start?.surah ?? 0);
   const [startAyah, setStartAyah] = useState(start ? String(start.ayah) : "");
   const [unit, setUnit] = useState<"page" | "ayah">(m?.ayahs ? "ayah" : "page");
@@ -534,26 +534,7 @@ function HifzPlanPanel({
       ) : (
         <form action={formAction} className="space-y-3 rounded-md border border-line bg-surface p-3">
           <input type="hidden" name="direction" value={direction} />
-          <div className="grid gap-3 sm:grid-cols-[auto_1fr_6rem_13rem] sm:items-end">
-            <Field label="الاتجاه">
-              <div className="inline-flex h-9 rounded-md border border-line bg-surface p-0.5 text-xs">
-                {(
-                  [
-                    ["forward", "من الفاتحة"],
-                    ["backward", "من الناس"],
-                  ] as const
-                ).map(([v, label]) => (
-                  <button
-                    key={v}
-                    type="button"
-                    onClick={() => setDirection(v)}
-                    className={`rounded px-3 ${direction === v ? "bg-primary text-white" : "text-muted hover:text-ink"}`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </Field>
+          <div className="grid gap-3 sm:grid-cols-[1fr_6rem_13rem] sm:items-end">
             <Field label="يبدأ من سورة">
               <SurahPicker
                 name="start_surah"
