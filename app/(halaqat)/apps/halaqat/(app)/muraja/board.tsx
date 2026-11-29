@@ -3,27 +3,25 @@
 import { useActionState, useEffect, useState } from "react";
 import { CalendarRange, Check, Plus, X } from "lucide-react";
 import { fmtPages, type Plan, type Range } from "../../_lib/plan";
-import { ayahRangeLabel, fromIndex } from "../../_lib/quran";
-import { PART, PARTS, type Review, type ReviewPart, type ReviewPlan } from "../../_lib/review";
+import { ayahRangeLabel } from "../../_lib/quran";
+import { PART, PARTS, type Review, type ReviewPart } from "../../_lib/review";
 import type { FormState } from "../../_lib/types";
 import { ErrorNote, btn } from "../../_components/ui";
 import { Submit } from "../../_components/submit";
 import { ConfirmSubmit } from "../../_components/confirm";
-import { AyahPoint, AyahRange, PaceFields, PlanTables, rangesLabel } from "../../_components/plan-ui";
-import { addReviews, deleteReview, deleteReviewPlan, saveReviewPlan } from "./actions";
+import { AyahRange, PlanTables, rangesLabel } from "../../_components/plan-ui";
+import { addReviews, deleteReview } from "./actions";
 
 type Row = { id: number; name: string };
-export type StudentPlan = { plan: ReviewPlan; next: number | null; schedule: Plan | null };
+/** Built from the records: the fixed portion repeats, the moving one goes on. */
+export type StudentPlan = { fixed: Range | null; moving: Plan | null };
 type Panel = { id: number; mode: "record" | "plan" } | null;
 type Portion = { fixed: Range | null; moving: { ranges: Range[]; size: number } | null };
 
 /** What the plan asks of a student on the selected day. */
 function todayPortion(sp: StudentPlan | undefined, day: string): Portion {
-  const p = sp?.plan;
-  const fixed = p?.fixed_from != null && p.fixed_to != null ? { from: p.fixed_from, to: p.fixed_to } : null;
-  const first = sp?.schedule?.days[0];
-  const moving = first && first.day === day && first.ranges.length ? { ranges: first.ranges, size: first.size } : null;
-  return { fixed, moving };
+  const d = sp?.moving?.days.find((x) => x.day === day && x.status === "planned" && x.ranges.length);
+  return { fixed: sp?.fixed ?? null, moving: d ? { ranges: d.ranges, size: d.size } : null };
 }
 
 export function ReviewBoard({
@@ -52,7 +50,7 @@ export function ReviewBoard({
         <span className="inline-flex h-7 items-center gap-1.5 rounded-md bg-line/50 px-2 text-muted">
           لم يراجع <b className="tabular-nums">{students.length - done.size}</b>
         </span>
-        <span className="text-muted">الجزء 20 صفحة - أيام الدراسة من الأحد إلى الخميس - الشهر هجري</span>
+        <span className="text-muted">الخطة تُبنى تلقائياً من التسجيل - أيام الدراسة من الأحد إلى الخميس - الشهر هجري</span>
       </div>
 
       <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
@@ -62,25 +60,28 @@ export function ReviewBoard({
           const portion = todayPortion(sp, day);
           const isOpen = panel?.id === st.id ? panel.mode : null;
           const doneParts = new Set(mine.map((r) => r.part));
+          const hasPlan = !!sp?.fixed || !!sp?.moving;
           return (
             <li key={st.id} className="px-3 py-2.5">
               <div className="flex items-start gap-3">
                 <span className="w-6 shrink-0 pt-0.5 text-xs tabular-nums text-muted">{i + 1}</span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold">{st.name}</p>
-                  {sp ? (
+                  {hasPlan ? (
                     <div className="mt-1 space-y-0.5 text-xs">
-                      {sp.plan.fixed_from != null && (
+                      {sp.fixed && (
                         <PortionLine part="fixed" done={doneParts.has("fixed")}>
-                          {portion.fixed ? ayahRangeLabel(portion.fixed.from, portion.fixed.to) : "-"}
+                          {ayahRangeLabel(sp.fixed.from, sp.fixed.to)}
                         </PortionLine>
                       )}
-                      {sp.plan.move_from != null && (
+                      {sp.moving && (
                         <PortionLine part="moving" done={doneParts.has("moving")}>
                           {portion.moving ? (
                             <>
                               {rangesLabel(portion.moving.ranges)} <span className="text-muted">({fmtPages(portion.moving.size)})</span>
                             </>
+                          ) : doneParts.has("moving") ? (
+                            "سُجّل اليوم"
                           ) : (
                             "لا شيء اليوم"
                           )}
@@ -88,21 +89,23 @@ export function ReviewBoard({
                       )}
                     </div>
                   ) : (
-                    <p className="text-xs text-muted">لا توجد خطة مراجعة</p>
+                    <p className="text-xs text-muted">سجّل أول مراجعة وتُبنى الخطة تلقائياً</p>
                   )}
                 </div>
                 {!isOpen && (
                   <div className="flex shrink-0 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setPanel({ id: st.id, mode: "plan" })}
-                      className={btn.ghost}
-                      aria-label="الخطة"
-                      title="الخطة"
-                    >
-                      <CalendarRange size={15} strokeWidth={1.75} aria-hidden />
-                      <span className="hidden sm:inline">الخطة</span>
-                    </button>
+                    {sp?.moving && (
+                      <button
+                        type="button"
+                        onClick={() => setPanel({ id: st.id, mode: "plan" })}
+                        className={btn.ghost}
+                        aria-label="الخطة"
+                        title="الخطة"
+                      >
+                        <CalendarRange size={15} strokeWidth={1.75} aria-hidden />
+                        <span className="hidden sm:inline">الخطة</span>
+                      </button>
+                    )}
                     <button type="button" onClick={() => setPanel({ id: st.id, mode: "record" })} className={btn.secondary}>
                       <Plus size={15} strokeWidth={1.75} aria-hidden />
                       تسجيل
@@ -143,7 +146,18 @@ export function ReviewBoard({
                   onClose={close}
                 />
               )}
-              {isOpen === "plan" && <PlanPanel studentId={st.id} sp={sp} day={day} onClose={close} />}
+              {isOpen === "plan" && sp?.moving && (
+                <div className="mt-3 space-y-2 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
+                  <p className="text-xs font-bold">خطة المراجعة المتحركة</p>
+                  <PlanTables plan={sp.moving} today={day} />
+                  {sp.fixed && (
+                    <p className="text-xs text-muted">الثابت كل يوم: {ayahRangeLabel(sp.fixed.from, sp.fixed.to)}</p>
+                  )}
+                  <button type="button" onClick={close} className={btn.ghost}>
+                    إغلاق
+                  </button>
+                </div>
+              )}
             </li>
           );
         })}
@@ -162,12 +176,6 @@ function PortionLine({ part, done, children }: { part: ReviewPart; done: boolean
   );
 }
 
-function useCloseOnOk(state: FormState, onClose: () => void) {
-  useEffect(() => {
-    if (state?.ok) onClose();
-  }, [state, onClose]);
-}
-
 function RecordForm({
   action,
   portion,
@@ -182,15 +190,19 @@ function RecordForm({
   const [state, formAction] = useActionState(action, undefined);
   const initial: Record<ReviewPart, Range | null> = {
     fixed: portion.fixed,
-    // A portion that wraps around the range has two pieces; the form starts with the first.
+    // A portion that wraps around has two pieces; the form starts with the first.
     moving: portion.moving?.ranges[0] ?? null,
   };
-  // Tick what the plan asks for today and is not recorded yet.
+  // Tick what the plan asks for today and is not recorded yet; with no plan yet, both.
+  const fresh = !initial.fixed && !initial.moving;
   const [on, setOn] = useState<Record<ReviewPart, boolean>>({
-    fixed: !!initial.fixed && !recorded.has("fixed"),
-    moving: !!initial.moving && !recorded.has("moving"),
+    fixed: fresh || (!!initial.fixed && !recorded.has("fixed")),
+    moving: fresh || (!!initial.moving && !recorded.has("moving")),
   });
-  useCloseOnOk(state, onClose);
+
+  useEffect(() => {
+    if (state?.ok) onClose();
+  }, [state, onClose]);
 
   return (
     <form action={formAction} className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
@@ -209,7 +221,7 @@ function RecordForm({
             </label>
             <span className="font-normal text-muted"> - {recorded.has(part) ? "سُجّل اليوم" : PART[part].hint}</span>
           </legend>
-          {on[part] && <AyahRange prefix={part} initial={initial[part]} />}
+          {on[part] && <AyahRange prefix={part} initial={initial[part]} juz={part === "moving"} />}
         </fieldset>
       ))}
 
@@ -222,92 +234,5 @@ function RecordForm({
         </button>
       </div>
     </form>
-  );
-}
-
-function PlanPanel({ studentId, sp, day, onClose }: { studentId: number; sp?: StudentPlan; day: string; onClose: () => void }) {
-  const [state, formAction] = useActionState(saveReviewPlan.bind(null, studentId), undefined);
-  const p = sp?.plan;
-  const [hasMoving, setHasMoving] = useState(p ? p.move_from != null : true);
-  const start = sp?.next ? fromIndex(sp.next) : null;
-  const [startSurah, setStartSurah] = useState(start?.surah ?? 0);
-  const [startAyah, setStartAyah] = useState(start ? String(start.ayah) : "");
-  useCloseOnOk(state, onClose);
-
-  return (
-    <div className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
-      {sp?.schedule && <PlanTables plan={sp.schedule} today={day} />}
-
-      <form action={formAction} className="space-y-4">
-        <fieldset className="space-y-2">
-          <legend className="text-xs font-bold">
-            المراجعة الثابتة <span className="font-normal text-muted">- نفس المقطع كل يوم، اتركه فارغاً إن لم يوجد</span>
-          </legend>
-          <AyahRange
-            prefix="fixed"
-            initial={p?.fixed_from != null && p.fixed_to != null ? { from: p.fixed_from, to: p.fixed_to } : null}
-          />
-        </fieldset>
-
-        <fieldset className="space-y-2">
-          <legend className="text-xs font-bold">
-            <label className="inline-flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                name="moving_on"
-                checked={hasMoving}
-                onChange={(e) => setHasMoving(e.target.checked)}
-                className="accent-primary"
-              />
-              المراجعة المتحركة
-            </label>
-            <span className="font-normal text-muted"> - تدور على المقطع وتتوزع حسب المقدار الأسبوعي والشهري</span>
-          </legend>
-          {hasMoving && (
-            <>
-              <AyahRange
-                prefix="moving"
-                juz
-                initial={p?.move_from != null && p.move_to != null ? { from: p.move_from, to: p.move_to } : null}
-              />
-              <PaceFields weekly={p?.weekly_pages} monthly={p?.monthly_pages} />
-              <div className="sm:w-1/2">
-                <AyahPoint
-                  label="يبدأ من"
-                  surah={startSurah}
-                  ayah={startAyah}
-                  names={{ surah: "start_surah", ayah: "start_ayah" }}
-                  onSurah={(id) => {
-                    setStartSurah(id);
-                    setStartAyah("1");
-                  }}
-                  onAyah={setStartAyah}
-                />
-                <p className="mt-1 text-xs text-muted">فارغ = من أول المقطع</p>
-              </div>
-            </>
-          )}
-        </fieldset>
-
-        {state?.error && <ErrorNote>{state.error}</ErrorNote>}
-
-        <div className="flex flex-wrap gap-2">
-          <Submit className={btn.primary}>حفظ الخطة</Submit>
-          <button type="button" onClick={onClose} className={btn.ghost}>
-            إلغاء
-          </button>
-          {p && (
-            <ConfirmSubmit
-              formAction={deleteReviewPlan.bind(null, studentId)}
-              formNoValidate
-              message="حذف خطة المراجعة لهذا الطالب؟"
-              className={`${btn.ghost} mr-auto hover:text-absent`}
-            >
-              حذف الخطة
-            </ConfirmSubmit>
-          )}
-        </div>
-      </form>
-    </div>
   );
 }

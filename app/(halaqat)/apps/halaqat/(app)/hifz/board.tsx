@@ -8,16 +8,16 @@ import { Submit } from "../../_components/submit";
 import { ConfirmSubmit } from "../../_components/confirm";
 import { SurahPicker } from "../../_components/surah-picker";
 import { fmtPages, type Plan, type Range } from "../../_lib/plan";
-import { SURAHS, fromIndex, toIndex } from "../../_lib/quran";
-import type { HifzPlan } from "../../_lib/review";
+import { fromIndex, toIndex } from "../../_lib/quran";
 import type { FormState } from "../../_lib/types";
-import { AyahPoint, PaceFields, PlanTables, rangesLabel } from "../../_components/plan-ui";
-import { addRecitation, deleteHifzPlan, deleteRecitation, saveHifzPlan } from "./actions";
+import { PlanTables, rangesLabel } from "../../_components/plan-ui";
+import { addRecitation, deleteRecitation } from "./actions";
 
 type Row = { id: number; name: string };
 /** Where a student's last recitation of this kind ended. */
 export type LastPosition = { surah: number; to_ayah: number };
-export type HifzStudentPlan = { plan: HifzPlan; next: number | null; schedule: Plan };
+/** Built from the records: the latest day's amount, every study day, from where it stopped. */
+export type HifzStudentPlan = { schedule: Plan; direction: "forward" | "backward" };
 type Prefill = { surah: number; from: string; to: string };
 
 /** Split ranges at surah boundaries (a recitation is recorded per surah). */
@@ -36,8 +36,8 @@ function bySurah(ranges: Range[]): Range[] {
 
 /** Today's planned piece not yet recorded, to fill the form with. */
 function plannedPrefill(sp: HifzStudentPlan | undefined, day: string, mine: Recitation[]): Prefill | null {
-  const first = sp?.schedule.days[0];
-  if (!first || first.day !== day) return null;
+  const first = sp?.schedule.days.find((d) => d.day === day && d.status === "planned");
+  if (!first) return null;
   const done = mine.flatMap((r) => {
     const a = toIndex(r.surah, r.from_ayah);
     const b = toIndex(r.surah, r.to_ayah);
@@ -89,7 +89,7 @@ export function RecitationBoard({
           const pos = last[st.id];
           const isOpen = open?.id === st.id ? open.mode : null;
           const sp = plans[st.id];
-          const today = sp?.schedule.days[0]?.day === day ? sp.schedule.days[0] : null;
+          const today = sp?.schedule.days.find((d) => d.day === day && d.status === "planned") ?? null;
           return (
             <li key={st.id} className="px-3 py-2.5">
               <div className="flex items-start gap-3">
@@ -111,14 +111,14 @@ export function RecitationBoard({
                           {rangesLabel(today.ranges)} <span className="text-muted">({fmtPages(today.size)})</span>
                         </>
                       ) : (
-                        <span className="text-muted">لا شيء</span>
+                        <span className="text-muted">{mine.length ? "سُجّل اليوم" : "لا شيء"}</span>
                       )}
                     </p>
                   )}
                 </div>
                 {!isOpen && (
                   <div className="flex shrink-0 gap-1.5">
-                    {kind === "hifz" && (
+                    {sp && (
                       <button
                         type="button"
                         onClick={() => setOpen({ id: st.id, mode: "plan" })}
@@ -173,8 +173,19 @@ export function RecitationBoard({
                   onClose={() => setOpen(null)}
                 />
               )}
-              {isOpen === "plan" && (
-                <HifzPlanPanel studentId={st.id} sp={sp} last={pos} day={day} onClose={() => setOpen(null)} />
+              {isOpen === "plan" && sp && (
+                <div className="mt-3 space-y-2 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
+                  <p className="text-xs font-bold">
+                    خطة الحفظ{" "}
+                    <span className="font-normal text-muted">
+                      - {sp.direction === "forward" ? "من الفاتحة نزولاً" : "من الناس صعوداً"}
+                    </span>
+                  </p>
+                  <PlanTables plan={sp.schedule} today={day} />
+                  <button type="button" onClick={() => setOpen(null)} className={btn.ghost}>
+                    إغلاق
+                  </button>
+                </div>
               )}
             </li>
           );
@@ -296,110 +307,3 @@ function RecitationForm({
   );
 }
 
-function HifzPlanPanel({
-  studentId,
-  sp,
-  last,
-  day,
-  onClose,
-}: {
-  studentId: number;
-  sp?: HifzStudentPlan;
-  last?: LastPosition;
-  day: string;
-  onClose: () => void;
-}) {
-  const [state, formAction] = useActionState(saveHifzPlan.bind(null, studentId), undefined);
-  const p = sp?.plan;
-  const [direction, setDirection] = useState<HifzPlan["direction"]>(p?.direction ?? "forward");
-  // Start where the plan has got to, else right after the last memorized ayah.
-  const lastIdx = last ? toIndex(last.surah, last.to_ayah) : null;
-  const guess = sp?.next ?? (lastIdx && lastIdx < 6236 ? lastIdx + 1 : null);
-  const start = guess ? fromIndex(guess) : null;
-  const [startSurah, setStartSurah] = useState(start?.surah ?? 0);
-  const [startAyah, setStartAyah] = useState(start ? String(start.ayah) : "");
-
-  useEffect(() => {
-    if (state?.ok) onClose();
-  }, [state, onClose]);
-
-  return (
-    <div className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
-      {sp && <PlanTables plan={sp.schedule} today={day} />}
-
-      <form action={formAction} className="space-y-3">
-        <input type="hidden" name="direction" value={direction} />
-        <div>
-          <span className="mb-1 block text-xs font-bold text-muted">اتجاه الحفظ</span>
-          <div role="radiogroup" aria-label="اتجاه الحفظ" className="grid grid-cols-2 gap-1 sm:w-96">
-            {(
-              [
-                ["forward", "من الفاتحة نزولاً"],
-                ["backward", "من الناس صعوداً"],
-              ] as const
-            ).map(([v, label]) => (
-              <button
-                key={v}
-                type="button"
-                role="radio"
-                aria-checked={direction === v}
-                onClick={() => {
-                  setDirection(v);
-                  if (!startSurah) {
-                    setStartSurah(v === "forward" ? 1 : 114);
-                    setStartAyah("1");
-                  }
-                }}
-                className={`h-8 rounded-md border px-2 text-xs transition-colors ${
-                  direction === v ? "border-transparent bg-primary text-white" : "border-line bg-surface hover:bg-canvas"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="sm:w-1/2">
-          <AyahPoint
-            label="يبدأ من"
-            surah={startSurah}
-            ayah={startAyah}
-            names={{ surah: "start_surah", ayah: "start_ayah" }}
-            onSurah={(id) => {
-              setStartSurah(id);
-              setStartAyah("1");
-            }}
-            onAyah={setStartAyah}
-          />
-          {startSurah > 0 && (
-            <p className="mt-1 text-xs text-muted">
-              {SURAHS[startSurah - 1].name}: {SURAHS[startSurah - 1].ayahs} آية
-            </p>
-          )}
-        </div>
-
-        <PaceFields weekly={p?.weekly_pages} monthly={p?.monthly_pages} />
-
-        {state?.error && <ErrorNote>{state.error}</ErrorNote>}
-
-        <div className="flex flex-wrap gap-2">
-          <Submit className={btn.primary}>حفظ الخطة</Submit>
-          <button type="button" onClick={onClose} className={btn.ghost}>
-            إلغاء
-          </button>
-          {p && (
-            <ConfirmSubmit
-              formAction={deleteHifzPlan.bind(null, studentId)}
-              formNoValidate
-              message="حذف خطة الحفظ لهذا الطالب؟"
-              className={`${btn.ghost} mr-auto hover:text-absent`}
-            >
-              حذف الخطة
-            </ConfirmSubmit>
-          )}
-        </div>
-      </form>
-    </div>
-  );
-}

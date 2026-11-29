@@ -103,12 +103,6 @@ const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay();
 export const isStudyDay = (day: string) => STUDY_DAYS.includes(weekday(day));
 export const weekStart = (day: string) => addDays(day, -weekday(day));
 
-function studyDaysBetween(from: string, to: string) {
-  const out: string[] = [];
-  for (let d = from; d <= to; d = addDays(d, 1)) if (isStudyDay(d)) out.push(d);
-  return out;
-}
-
 const hijriParts = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", {
   year: "numeric",
   month: "numeric",
@@ -134,111 +128,100 @@ export function hijriMonth(day: string) {
 const monthName = new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura", { month: "long", year: "numeric", timeZone: "UTC" });
 export const formatHijriMonth = (day: string) => monthName.format(new Date(`${day}T12:00:00Z`));
 
-/* ---------- amounts ---------- */
-
-export const AMOUNTS = [0.5, 1, 2, 3, 4, 5, 7, 10, 15, 20, 30, 40, 60, 80, 100, 120, 160, 200, 300];
-
-export function amountLabel(pages: number) {
-  if (pages < 1) return "نصف صفحة";
-  if (pages === 1) return "صفحة";
-  if (pages === 2) return "صفحتان";
-  if (pages === 10) return "نصف جزء";
-  if (pages === 30) return "جزء ونصف";
-  if (pages % 20 === 0) {
-    const n = pages / 20;
-    if (n === 1) return "جزء";
-    if (n === 2) return "جزءان";
-    return n <= 10 ? `${n} أجزاء` : `${n} جزءاً`;
-  }
-  return pages <= 10 ? `${pages} صفحات` : `${pages} صفحة`;
-}
-
 /** "4.5 ص" */
 export const fmtPages = (pages: number) => `${Math.round(pages * 2) / 2} ص`;
 
-/* ---------- the plan ---------- */
+/* ---------- the plan, built from what was recorded ---------- */
 
-export type Pace = { weekly: number | null; monthly: number | null };
-export type PlanDay = { day: string; ranges: Range[]; size: number };
+/** A recorded range on a day (global ayah indexes). */
+export type Rec = { day: string; from: number; to: number };
+
+export type PlanDay = { day: string; ranges: Range[]; size: number; status: "done" | "missed" | "planned" };
 export type PlanWeek = { start: string; done: number; planned: number; ranges: Range[] };
 
 export type Plan = {
-  days: PlanDay[]; // the rest of this week (and of this month when paced monthly)
-  week: { done: number; target: number | null };
-  month: { start: string; end: string; done: number; target: number | null; weeks: PlanWeek[] };
+  daily: number; // pages per study day, from the latest recorded day
+  days: PlanDay[]; // this week and this month, day by day
+  week: { start: string; done: number; target: number };
+  month: { start: string; end: string; done: number; target: number; weeks: PlanWeek[] };
 };
 
+function groupByDay(recs: Rec[]) {
+  const by = new Map<string, { ranges: Range[]; size: number }>();
+  for (const r of recs) {
+    const g = by.get(r.day) ?? { ranges: [], size: 0 };
+    g.ranges.push({ from: r.from, to: r.to });
+    g.size += measure(r.from, r.to);
+    by.set(r.day, g);
+  }
+  return by;
+}
+
 /**
- * Lay out the rest of the week and month from `day`.
- * Each day takes the larger of what the weekly and the monthly amount still need,
- * spread over the study days left, so missed days are made up automatically.
- * `done` lists what was already recorded before `day` this month (and this week).
+ * The plan for the week and the (Hijri) month around `day`, built only from records:
+ * the amount of the latest recorded day is kept every study day, continuing along
+ * `course` from `start`. Past days show what was recorded.
+ * `recs` are this student's records up to and including `day`, oldest first.
  */
-export function buildPlan(
-  course: Course,
-  start: number | null,
-  pace: Pace,
-  day: string,
-  done: { day: string; size: number }[]
-): Plan {
+export function planFromRecords(course: Course | null, start: number | null, day: string, recs: Rec[]): Plan | null {
+  if (recs.length === 0) return null;
+  const lastDay = recs[recs.length - 1].day;
+  const daily = recs.filter((r) => r.day === lastDay).reduce((s, r) => s + measure(r.from, r.to), 0);
+
   const month = hijriMonth(day);
   const wk = weekStart(day);
-  const doneWeek = done.filter((d) => d.day >= wk && d.day < day).reduce((s, d) => s + d.size, 0);
-  const doneMonth = done.filter((d) => d.day >= month.start && d.day < day).reduce((s, d) => s + d.size, 0);
+  const first = wk < month.start ? wk : month.start;
+  const last = addDays(wk, 6) > month.end ? addDays(wk, 6) : month.end;
+  const by = groupByDay(recs.filter((r) => r.day >= first));
 
-  const horizon = pace.monthly ? (month.end > addDays(wk, 6) ? month.end : addDays(wk, 6)) : addDays(wk, 6);
   const days: PlanDay[] = [];
-  let dw = doneWeek;
-  let dm = doneMonth;
-  let curWeek = wk;
   let pos = start;
-
-  for (const d of studyDaysBetween(day, horizon)) {
-    if (weekStart(d) !== curWeek) {
-      curWeek = weekStart(d);
-      dw = 0;
+  for (let d = first; d <= last; d = addDays(d, 1)) {
+    const g = by.get(d);
+    if (d < day || (d === day && g)) {
+      if (g) days.push({ day: d, ...g, status: "done" });
+      else if (isStudyDay(d) && d > recs[0].day) days.push({ day: d, ranges: [], size: 0, status: "missed" });
+    } else if (isStudyDay(d)) {
+      const t = course && pos !== null ? take(course, pos, daily) : null;
+      days.push({ day: d, ranges: t?.ranges ?? [], size: t?.size ?? 0, status: "planned" });
+      pos = t?.next ?? null;
     }
-    if (d > month.end) dm = 0; // past this month: only the weekly pace applies
-    const weekLeft = studyDaysBetween(d, addDays(curWeek, 6)).length;
-    const monthLeft = d <= month.end ? studyDaysBetween(d, month.end).length : 0;
-    const need = Math.max(
-      pace.weekly ? (pace.weekly - dw) / weekLeft : 0,
-      pace.monthly && monthLeft ? (pace.monthly - dm) / monthLeft : 0
-    );
-    if (pos === null || need < 0.1) {
-      days.push({ day: d, ranges: [], size: 0 });
-      continue;
-    }
-    const t = take(course, pos, need);
-    days.push({ day: d, ranges: t.ranges, size: t.size });
-    dw += t.size;
-    dm += t.size;
-    pos = t.next;
   }
 
-  // Weeks of this month: what was done in each, and what is planned for it.
+  const sum = (list: PlanDay[], status: PlanDay["status"]) =>
+    list.filter((p) => p.status === status).reduce((a, p) => a + p.size, 0);
+  const inWeek = days.filter((p) => p.day >= wk && p.day <= addDays(wk, 6));
+  const inMonth = days.filter((p) => p.day >= month.start && p.day <= month.end);
+
   const weeks: PlanWeek[] = [];
   for (let s = weekStart(month.start); s <= month.end; s = addDays(s, 7)) {
-    const e = addDays(s, 6);
-    const inWeek = (x: string) => x >= s && x <= e && x >= month.start && x <= month.end;
-    const planned = days.filter((p) => inWeek(p.day));
+    const list = inMonth.filter((p) => p.day >= s && p.day <= addDays(s, 6));
     weeks.push({
       start: s < month.start ? month.start : s,
-      done: done.filter((x) => inWeek(x.day) && x.day < day).reduce((a, x) => a + x.size, 0),
-      planned: planned.reduce((a, p) => a + p.size, 0),
-      ranges: planned.flatMap((p) => p.ranges),
+      done: sum(list, "done"),
+      planned: sum(list, "planned"),
+      ranges: list.filter((p) => p.status === "planned").flatMap((p) => p.ranges),
     });
   }
 
   return {
-    days: days.filter((p) => p.day <= addDays(wk, 6) || (pace.monthly != null && p.day <= month.end)),
-    week: { done: doneWeek, target: pace.weekly },
-    month: { ...month, done: doneMonth, target: pace.monthly, weeks },
+    daily,
+    days,
+    week: { start: wk, done: sum(inWeek, "done"), target: sum(inWeek, "done") + sum(inWeek, "planned") },
+    month: { ...month, done: sum(inMonth, "done"), target: sum(inMonth, "done") + sum(inMonth, "planned"), weeks },
   };
 }
 
-/** "الملك 1 - القلم 20، الناس كاملة" style label of a day's ranges. */
-export function rangesSpan(ranges: Range[]): Range | null {
-  if (ranges.length === 0) return null;
-  return { from: ranges[0].from, to: ranges[ranges.length - 1].to };
+/**
+ * Memorization direction from the records: moving to an earlier surah means
+ * backward (from الناس towards الفاتحة). With nothing to go by, juz عمّ is
+ * taken as backward and the rest forward.
+ */
+export function hifzDirection(recs: Rec[]): "forward" | "backward" {
+  for (let i = recs.length - 1; i > 0; i--) {
+    const a = fromIndex(recs[i - 1].from).surah;
+    const b = fromIndex(recs[i].from).surah;
+    if (a !== b) return b < a ? "backward" : "forward";
+  }
+  return recs.length && fromIndex(recs[recs.length - 1].from).surah >= 78 ? "backward" : "forward";
 }
