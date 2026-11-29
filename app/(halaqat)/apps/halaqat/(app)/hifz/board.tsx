@@ -8,9 +8,9 @@ import { Submit } from "../../_components/submit";
 import { ConfirmSubmit } from "../../_components/confirm";
 import { SurahPicker } from "../../_components/surah-picker";
 import { fmtPages, type Plan, type Range } from "../../_lib/plan";
-import { fromIndex, pageOf, toIndex } from "../../_lib/quran";
+import { ayahRangeLabel, fromIndex, pageOf, toIndex } from "../../_lib/quran";
 import type { FormState } from "../../_lib/types";
-import { PageInputs, PlanTables, pagesToRange, rangesLabel } from "../../_components/plan-ui";
+import { ModeToggle, PageInputs, PlanTables, pagesToRange, rangesLabel, type RangeMode } from "../../_components/plan-ui";
 import { addRecitation, deleteRecitation } from "./actions";
 
 type Row = { id: number; name: string };
@@ -58,6 +58,7 @@ export function RecitationBoard({
   records,
   last,
   plans = {},
+  modes = {},
 }: {
   kind: RecitationKind;
   halaqaId: number;
@@ -67,6 +68,8 @@ export function RecitationBoard({
   records: Recitation[];
   last: Record<number, LastPosition>;
   plans?: Record<number, HifzStudentPlan>;
+  /** How each student's last recording was typed; the form opens that way. */
+  modes?: Record<number, RangeMode>;
 }) {
   const [open, setOpen] = useState<{ id: number; mode: "record" | "plan" } | null>(null);
   const byId = new Map(surahs.map((s) => [s.id, s]));
@@ -170,6 +173,7 @@ export function RecitationBoard({
                   action={addRecitation.bind(null, kind, halaqaId, day, st.id)}
                   surahs={surahs}
                   start={plannedPrefill(sp, day, mine) ?? suggest(surahs, pos)}
+                  initialMode={modes[st.id] ?? "ayah"}
                   onClose={() => setOpen(null)}
                 />
               )}
@@ -212,36 +216,27 @@ function RecitationForm({
   action,
   surahs,
   start,
+  initialMode,
   onClose,
 }: {
   action: (prev: FormState, fd: FormData) => Promise<FormState>;
   surahs: Surah[];
   start: Prefill;
+  initialMode: RangeMode;
   onClose: () => void;
 }) {
   const [state, formAction] = useActionState(action, undefined);
+  const [mode, setMode] = useState<RangeMode>(initialMode);
   const [surahId, setSurahId] = useState<number>(start.surah);
   const [from, setFrom] = useState(start.from);
   const [to, setTo] = useState(start.to);
-  // Page fields: typed pages fill the ayah fields; otherwise they follow the ayahs.
-  const [typed, setTyped] = useState<{ from: string; to: string } | null>(null);
   const pageAt = (ayah: string) => {
-    const i = surahId && ayah ? toIndex(surahId, Number(ayah)) : null;
+    const i = start.surah && ayah ? toIndex(start.surah, Number(ayah)) : null;
     return i ? String(pageOf(i)) : "";
   };
-  const pages = typed ?? { from: pageAt(from), to: pageAt(to) };
-  const byPage = typed ? pagesToRange(typed.from, typed.to) : null;
-  const multi = byPage ? fromIndex(byPage.from).surah !== fromIndex(byPage.to).surah : false;
-  const typePages = (p: { from: string; to: string }) => {
-    setTyped(p);
-    const r = pagesToRange(p.from, p.to);
-    if (!r) return;
-    const first = fromIndex(r.from);
-    const end = Math.min(r.to, first.info.offset + first.info.ayahs);
-    setSurahId(first.surah);
-    setFrom(String(first.ayah));
-    setTo(String(end - first.info.offset));
-  };
+  const [fromPage, setFromPage] = useState(pageAt(start.from));
+  const [toPage, setToPage] = useState(pageAt(start.to));
+  const pages = pagesToRange(fromPage, toPage);
 
   useEffect(() => {
     if (state?.ok) onClose();
@@ -252,79 +247,78 @@ function RecitationForm({
 
   return (
     <form action={formAction} className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
-      <PageInputs
-        from={pages.from}
-        to={pages.to}
-        onFrom={(v) => typePages({ from: v, to: !pages.to || Number(pages.to) < Number(v) ? v : pages.to })}
-        onTo={(v) => typePages({ from: pages.from || v, to: v })}
-        names={byPage ? { from: "from_page", to: "to_page" } : undefined}
-      />
-      {multi && <p className="text-xs text-muted">الصفحات فيها أكثر من سورة، وتُسجّل كل سورة على حدة.</p>}
+      <input type="hidden" name="entry" value={mode} />
+      <ModeToggle mode={mode} onChange={setMode} />
 
-      <div className="grid gap-3 sm:grid-cols-[1fr_6rem_6rem_auto] sm:items-end">
-        <Field label="السورة">
-          <SurahPicker
-            name="surah"
-            required
-            surahs={surahs}
-            value={surahId}
-            detail={(s) => `${s.ayahs} آية`}
-            onChange={(id) => {
-              setTyped(null);
-              setSurahId(id);
-              setFrom("");
-              setTo("");
-            }}
+      {mode === "page" ? (
+        <div className="space-y-1">
+          <PageInputs
+            from={fromPage}
+            to={toPage}
+            onFrom={setFromPage}
+            onTo={setToPage}
+            names={{ from: "from_page", to: "to_page" }}
           />
-        </Field>
-        <Field label="من آية">
-          <input
-            name="from_ayah"
-            type="number"
-            inputMode="numeric"
-            required
-            min={1}
-            max={max}
-            value={from}
-            onChange={(e) => {
-              setTyped(null);
-              setFrom(e.target.value);
+          {pages && <p className="text-xs text-muted">{ayahRangeLabel(pages.from, pages.to)}</p>}
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-[1fr_6rem_6rem_auto] sm:items-end">
+          <Field label="السورة">
+            <SurahPicker
+              name="surah"
+              required
+              surahs={surahs}
+              value={surahId}
+              detail={(s) => `${s.ayahs} آية`}
+              onChange={(id) => {
+                setSurahId(id);
+                setFrom("");
+                setTo("");
+              }}
+            />
+          </Field>
+          <Field label="من آية">
+            <input
+              name="from_ayah"
+              type="number"
+              inputMode="numeric"
+              required
+              min={1}
+              max={max}
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+              className={inputCls}
+              dir="ltr"
+            />
+          </Field>
+          <Field label="إلى آية">
+            <input
+              name="to_ayah"
+              type="number"
+              inputMode="numeric"
+              required
+              min={Number(from) || 1}
+              max={max}
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+              className={inputCls}
+              dir="ltr"
+            />
+          </Field>
+          <button
+            type="button"
+            disabled={!surah}
+            onClick={() => {
+              if (!surah) return;
+              setFrom("1");
+              setTo(String(surah.ayahs));
             }}
-            className={inputCls}
-            dir="ltr"
-          />
-        </Field>
-        <Field label="إلى آية">
-          <input
-            name="to_ayah"
-            type="number"
-            inputMode="numeric"
-            required
-            min={Number(from) || 1}
-            max={max}
-            value={to}
-            onChange={(e) => {
-              setTyped(null);
-              setTo(e.target.value);
-            }}
-            className={inputCls}
-            dir="ltr"
-          />
-        </Field>
-        <button
-          type="button"
-          disabled={!surah}
-          onClick={() => {
-            if (!surah) return;
-            setTyped(null);
-            setFrom("1");
-            setTo(String(surah.ayahs));
-          }}
-          className={`${btn.ghost} h-9 disabled:opacity-40`}
-        >
-          السورة كاملة
-        </button>
-      </div>
+            className={`${btn.ghost} h-9 disabled:opacity-40`}
+          >
+            السورة كاملة
+          </button>
+        </div>
+      )}
 
       <Field label="ملاحظة (اختياري)">
         <input name="note" maxLength={300} className={inputCls} />

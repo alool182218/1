@@ -27,6 +27,7 @@ export async function addRecitation(
 
   if (!isKind(kind)) return { error: "بيانات غير صالحة." };
   const note = String(fd.get("note") ?? "").trim().slice(0, 300) || null;
+  const entry = fd.get("entry") === "page" ? "page" : "ayah";
 
   // By page: whole pages, saved as one recitation per surah they cover.
   let pieces: { surah: number; from_ayah: number; to_ayah: number }[];
@@ -55,7 +56,7 @@ export async function addRecitation(
   const { supabase } = await getStaff();
   const { error } = await supabase
     .from("hq_recitations")
-    .insert(pieces.map((p) => ({ student_id: studentId, halaqa_id: halaqaId, day, kind, ...p, note })));
+    .insert(pieces.map((p) => ({ student_id: studentId, halaqa_id: halaqaId, day, kind, ...p, note, entry })));
 
   if (error) {
     if (error.message.includes("HQ_AYAH_OUT_OF_RANGE")) return { error: "رقم الآية أكبر من عدد آيات السورة." };

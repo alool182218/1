@@ -9,12 +9,12 @@ import type { FormState } from "../../_lib/types";
 import { ErrorNote, btn } from "../../_components/ui";
 import { Submit } from "../../_components/submit";
 import { ConfirmSubmit } from "../../_components/confirm";
-import { AyahRange, PlanTables, rangesLabel } from "../../_components/plan-ui";
+import { AyahRange, PlanTables, rangesLabel, type RangeMode } from "../../_components/plan-ui";
 import { addReviews, deleteReview } from "./actions";
 
 type Row = { id: number; name: string };
 /** Built from the records: the fixed portion repeats, the moving one goes on. */
-export type StudentPlan = { fixed: Range | null; moving: Plan | null };
+export type StudentPlan = { fixed: Range | null; moving: Plan | null; modes: Record<ReviewPart, RangeMode> };
 type Panel = { id: number; mode: "record" | "plan" } | null;
 type Portion = { fixed: Range | null; moving: { ranges: Range[]; size: number } | null };
 
@@ -142,6 +142,7 @@ export function ReviewBoard({
                 <RecordForm
                   action={addReviews.bind(null, halaqaId, day, st.id)}
                   portion={portion}
+                  modes={sp?.modes}
                   recorded={doneParts}
                   onClose={close}
                 />
@@ -179,11 +180,13 @@ function PortionLine({ part, done, children }: { part: ReviewPart; done: boolean
 function RecordForm({
   action,
   portion,
+  modes,
   recorded,
   onClose,
 }: {
   action: (prev: FormState, fd: FormData) => Promise<FormState>;
   portion: Portion;
+  modes?: Record<ReviewPart, RangeMode>;
   recorded: Set<ReviewPart>;
   onClose: () => void;
 }) {
@@ -221,7 +224,7 @@ function RecordForm({
             </label>
             <span className="font-normal text-muted"> - {recorded.has(part) ? "سُجّل اليوم" : PART[part].hint}</span>
           </legend>
-          {on[part] && <AyahRange prefix={part} initial={initial[part]} juz={part === "moving"} />}
+          {on[part] && <AyahRange prefix={part} initial={initial[part]} juz={part === "moving"} initialMode={modes?.[part]} />}
         </fieldset>
       ))}
 

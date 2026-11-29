@@ -8,6 +8,7 @@ import type { Recitation, RecitationKind, Surah } from "../../_lib/hifz";
 import { Card, Empty, ErrorNote, Loading, PageHeader, btn } from "../../_components/ui";
 import { DayPicker } from "../day-picker";
 import { RecitationBoard, type HifzStudentPlan, type LastPosition } from "./board";
+import type { RangeMode } from "../../_components/plan-ui";
 import { hifzDirection, nextOnCourse, planFromRecords, type Rec } from "../../_lib/plan";
 import { toIndex } from "../../_lib/quran";
 
@@ -85,7 +86,7 @@ async function Recitations({ kind, searchParams }: { kind: RecitationKind; searc
   const last: Record<number, LastPosition> = {};
   for (const r of history ?? []) last[r.student_id] ??= { surah: r.surah, to_ayah: r.to_ayah };
 
-  const plans = kind === "hifz" && ids.length ? await hifzPlans(supabase, ids, day) : {};
+  const { plans, modes } = kind === "hifz" && ids.length ? await hifzPlans(supabase, ids, day) : { plans: {}, modes: {} };
 
   return (
     <>
@@ -120,19 +121,20 @@ async function Recitations({ kind, searchParams }: { kind: RecitationKind; searc
           records={records ?? []}
           last={last}
           plans={plans}
+          modes={modes}
         />
       )}
     </>
   );
 }
 
-type Done = { student_id: number; day: string; surah: number; from_ayah: number; to_ayah: number };
+type Done = { student_id: number; day: string; surah: number; from_ayah: number; to_ayah: number; entry: RangeMode };
 
 /** Each student's memorization plan, built from their records up to `day`. */
 async function hifzPlans(supabase: Awaited<ReturnType<typeof getStaff>>["supabase"], ids: number[], day: string) {
   const { data: rows } = await supabase
     .from("hq_recitations")
-    .select("student_id, day, surah, from_ayah, to_ayah")
+    .select("student_id, day, surah, from_ayah, to_ayah, entry")
     .in("student_id", ids)
     .eq("kind", "hifz")
     .lte("day", day)
@@ -152,13 +154,17 @@ async function hifzPlans(supabase: Awaited<ReturnType<typeof getStaff>>["supabas
     recs.set(r.student_id, list);
   }
 
+  // Rows come newest first: the first one per student is their last recording.
+  const modes: Record<number, RangeMode> = {};
+  for (const r of rows ?? []) modes[r.student_id] ??= r.entry;
+
   const out: Record<number, HifzStudentPlan> = {};
   for (const [id, list] of recs) {
     const course = { kind: hifzDirection(list) } as const;
     const schedule = planFromRecords(course, nextOnCourse(course, list[list.length - 1].to), day, list);
     if (schedule) out[id] = { schedule, direction: course.kind };
   }
-  return out;
+  return { plans: out, modes };
 }
 
 /** Shared page body for the memorization and review sections. */

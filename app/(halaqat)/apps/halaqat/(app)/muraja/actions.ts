@@ -26,7 +26,8 @@ export async function addReviews(
     const range = readRange(fd, part, name);
     if (typeof range === "string") return { error: range };
     if (!range) return { error: `حدّد مقطع ${name}.` };
-    rows.push({ student_id: studentId, halaqa_id: halaqaId, day, part, from_ayah: range.from, to_ayah: range.to });
+    const entry = fd.get(`${part}_entry`) === "page" ? "page" : "ayah";
+    rows.push({ student_id: studentId, halaqa_id: halaqaId, day, part, from_ayah: range.from, to_ayah: range.to, entry });
   }
   if (rows.length === 0) return { error: "اختر الثابت أو المتحرك." };
 

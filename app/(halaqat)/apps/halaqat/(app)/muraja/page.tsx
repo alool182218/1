@@ -8,6 +8,7 @@ import { addDays, formatDay, formatHijri, isIsoDate, today } from "../../_lib/da
 import { nextOnCourse, planFromRecords, type Rec } from "../../_lib/plan";
 import { toIndex } from "../../_lib/quran";
 import type { Review, ReviewPart } from "../../_lib/review";
+import type { RangeMode } from "../../_components/plan-ui";
 import { Card, Empty, ErrorNote, Loading, PageHeader, btn } from "../../_components/ui";
 import { DayPicker } from "../day-picker";
 import { ReviewBoard, type StudentPlan } from "./board";
@@ -17,7 +18,7 @@ export const metadata: Metadata = { title: "المراجعة" };
 type Search = { h?: string; d?: string };
 const PATH = `${BASE}/muraja`;
 
-type ReviewRow = { student_id: number; day: string; part: ReviewPart; from_ayah: number; to_ayah: number };
+type ReviewRow = { student_id: number; day: string; part: ReviewPart; from_ayah: number; to_ayah: number; entry: RangeMode };
 type HifzRow = { student_id: number; surah: number; from_ayah: number; to_ayah: number };
 
 async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
@@ -67,7 +68,7 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
     ids.length
       ? supabase
           .from("hq_reviews")
-          .select("student_id, day, part, from_ayah, to_ayah")
+          .select("student_id, day, part, from_ayah, to_ayah, entry")
           .in("student_id", ids)
           .lte("day", day)
           .order("day", { ascending: false })
@@ -108,6 +109,10 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
   }
   for (const r of history ?? []) if (r.part === "moving") widen(r.student_id, r.from_ayah, r.to_ayah);
 
+  // History is newest first: the first row per student and part is the last recording.
+  const modes = new Map<string, RangeMode>();
+  for (const r of history ?? []) if (!modes.has(`${r.student_id}-${r.part}`)) modes.set(`${r.student_id}-${r.part}`, r.entry);
+
   const plans: Record<number, StudentPlan> = {};
   for (const id of ids) {
     const fixed = recs.get(`${id}-fixed`) ?? [];
@@ -118,6 +123,7 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
     // Fixed review repeats the last fixed portion recorded before the day.
     const lastFixed = [...fixed].reverse().find((r) => r.day < day) ?? fixed[fixed.length - 1];
     plans[id] = {
+      modes: { fixed: modes.get(`${id}-fixed`) ?? "ayah", moving: modes.get(`${id}-moving`) ?? "ayah" },
       fixed: lastFixed ? { from: lastFixed.from, to: lastFixed.to } : null,
       moving: planFromRecords(course, course && lastMoving ? nextOnCourse(course, lastMoving.to) : null, day, moving),
     };
