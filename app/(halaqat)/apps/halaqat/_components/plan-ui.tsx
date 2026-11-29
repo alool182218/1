@@ -218,10 +218,10 @@ export function PlanTables({ plan, today }: { plan: Plan; today: string }) {
                 )}
               </li>
             ))
-          : plan.month.weeks.map((w) => (
+          : plan.month.weeks.map((w, i) => (
               <li key={w.start} className="flex items-center gap-3 px-2.5 py-1.5">
                 <span className="w-24 shrink-0">
-                  الأسبوع {w.n} <span className="text-muted">{formatShort(w.start)}</span>
+                  الأسبوع {i + 1} <span className="text-muted">{formatShort(w.start)}</span>
                 </span>
                 <span className="flex-1">{span(w.ranges)}</span>
                 <span className="tabular-nums text-muted">
