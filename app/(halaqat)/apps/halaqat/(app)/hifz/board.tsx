@@ -338,20 +338,25 @@ function RecitationForm({
           )}
         </div>
 
-        {mode === "ayah" && (
-          <button
-            type="button"
-            disabled={!surah}
-            onClick={() => {
-              if (!surah) return;
-              setFrom("1");
-              setTo(String(surah.ayahs));
-            }}
-            className={`${btn.ghost} h-9 disabled:opacity-40`}
-          >
-            السورة كاملة
-          </button>
-        )}
+        {/* Shown in both modes: by ayah it fills 1 to the last ayah, by page the surah's pages. */}
+        <button
+          type="button"
+          disabled={!surah}
+          onClick={() => {
+            if (!surah) return;
+            setFrom("1");
+            setTo(String(surah.ayahs));
+            const first = toIndex(surah.id, 1);
+            const last = toIndex(surah.id, surah.ayahs);
+            if (first && last) {
+              setFromPage(String(pageOf(first)));
+              setToPage(String(pageOf(last)));
+            }
+          }}
+          className={`${btn.ghost} h-9 disabled:opacity-40`}
+        >
+          السورة كاملة
+        </button>
       </div>
       {mode === "page" && pages && (
         <p className="text-xs text-muted">
