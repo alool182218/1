@@ -8,9 +8,9 @@ import { Submit } from "../../_components/submit";
 import { ConfirmSubmit } from "../../_components/confirm";
 import { SurahPicker } from "../../_components/surah-picker";
 import { fmtPages, type Plan, type Range } from "../../_lib/plan";
-import { fromIndex, toIndex } from "../../_lib/quran";
+import { fromIndex, pageOf, toIndex } from "../../_lib/quran";
 import type { FormState } from "../../_lib/types";
-import { PlanTables, rangesLabel } from "../../_components/plan-ui";
+import { ModeToggle, PageInputs, PlanTables, rangesLabel, useRangeMode } from "../../_components/plan-ui";
 import { addRecitation, deleteRecitation } from "./actions";
 
 type Row = { id: number; name: string };
@@ -223,6 +223,13 @@ function RecitationForm({
   const [surahId, setSurahId] = useState<number>(start.surah);
   const [from, setFrom] = useState(start.from);
   const [to, setTo] = useState(start.to);
+  const [mode, setMode] = useRangeMode();
+  const pageAt = (ayah: string) => {
+    const i = start.surah && ayah ? toIndex(start.surah, Number(ayah)) : null;
+    return i ? String(pageOf(i)) : "";
+  };
+  const [fromPage, setFromPage] = useState(pageAt(start.from));
+  const [toPage, setToPage] = useState(pageAt(start.to) || pageAt(start.from));
 
   useEffect(() => {
     if (state?.ok) onClose();
@@ -233,7 +240,17 @@ function RecitationForm({
 
   return (
     <form action={formAction} className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
+      <ModeToggle mode={mode} onChange={setMode} />
 
+      {mode === "page" ? (
+        <PageInputs
+          from={fromPage}
+          to={toPage}
+          onFrom={setFromPage}
+          onTo={setToPage}
+          names={{ from: "from_page", to: "to_page" }}
+        />
+      ) : (
       <div className="grid gap-3 sm:grid-cols-[1fr_6rem_6rem_auto] sm:items-end">
         <Field label="السورة">
           <SurahPicker
@@ -290,6 +307,7 @@ function RecitationForm({
           السورة كاملة
         </button>
       </div>
+      )}
 
       <Field label="ملاحظة (اختياري)">
         <input name="note" maxLength={300} className={inputCls} />
