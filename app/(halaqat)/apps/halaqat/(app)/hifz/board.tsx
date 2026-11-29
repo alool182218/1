@@ -10,7 +10,7 @@ import { SurahPicker } from "../../_components/surah-picker";
 import { fmtPages, type Plan, type Range } from "../../_lib/plan";
 import { fromIndex, pageOf, toIndex } from "../../_lib/quran";
 import type { FormState } from "../../_lib/types";
-import { ModeToggle, PageInputs, PlanTables, rangesLabel, useRangeMode } from "../../_components/plan-ui";
+import { PageInputs, PlanTables, pagesToRange, rangesLabel } from "../../_components/plan-ui";
 import { addRecitation, deleteRecitation } from "./actions";
 
 type Row = { id: number; name: string };
@@ -223,13 +223,25 @@ function RecitationForm({
   const [surahId, setSurahId] = useState<number>(start.surah);
   const [from, setFrom] = useState(start.from);
   const [to, setTo] = useState(start.to);
-  const [mode, setMode] = useRangeMode();
+  // Page fields: typed pages fill the ayah fields; otherwise they follow the ayahs.
+  const [typed, setTyped] = useState<{ from: string; to: string } | null>(null);
   const pageAt = (ayah: string) => {
-    const i = start.surah && ayah ? toIndex(start.surah, Number(ayah)) : null;
+    const i = surahId && ayah ? toIndex(surahId, Number(ayah)) : null;
     return i ? String(pageOf(i)) : "";
   };
-  const [fromPage, setFromPage] = useState(pageAt(start.from));
-  const [toPage, setToPage] = useState(pageAt(start.to) || pageAt(start.from));
+  const pages = typed ?? { from: pageAt(from), to: pageAt(to) };
+  const byPage = typed ? pagesToRange(typed.from, typed.to) : null;
+  const multi = byPage ? fromIndex(byPage.from).surah !== fromIndex(byPage.to).surah : false;
+  const typePages = (p: { from: string; to: string }) => {
+    setTyped(p);
+    const r = pagesToRange(p.from, p.to);
+    if (!r) return;
+    const first = fromIndex(r.from);
+    const end = Math.min(r.to, first.info.offset + first.info.ayahs);
+    setSurahId(first.surah);
+    setFrom(String(first.ayah));
+    setTo(String(end - first.info.offset));
+  };
 
   useEffect(() => {
     if (state?.ok) onClose();
@@ -240,17 +252,15 @@ function RecitationForm({
 
   return (
     <form action={formAction} className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
-      <ModeToggle mode={mode} onChange={setMode} />
+      <PageInputs
+        from={pages.from}
+        to={pages.to}
+        onFrom={(v) => typePages({ from: v, to: !pages.to || Number(pages.to) < Number(v) ? v : pages.to })}
+        onTo={(v) => typePages({ from: pages.from || v, to: v })}
+        names={byPage ? { from: "from_page", to: "to_page" } : undefined}
+      />
+      {multi && <p className="text-xs text-muted">الصفحات فيها أكثر من سورة، وتُسجّل كل سورة على حدة.</p>}
 
-      {mode === "page" ? (
-        <PageInputs
-          from={fromPage}
-          to={toPage}
-          onFrom={setFromPage}
-          onTo={setToPage}
-          names={{ from: "from_page", to: "to_page" }}
-        />
-      ) : (
       <div className="grid gap-3 sm:grid-cols-[1fr_6rem_6rem_auto] sm:items-end">
         <Field label="السورة">
           <SurahPicker
@@ -260,6 +270,7 @@ function RecitationForm({
             value={surahId}
             detail={(s) => `${s.ayahs} آية`}
             onChange={(id) => {
+              setTyped(null);
               setSurahId(id);
               setFrom("");
               setTo("");
@@ -275,7 +286,10 @@ function RecitationForm({
             min={1}
             max={max}
             value={from}
-            onChange={(e) => setFrom(e.target.value)}
+            onChange={(e) => {
+              setTyped(null);
+              setFrom(e.target.value);
+            }}
             className={inputCls}
             dir="ltr"
           />
@@ -289,7 +303,10 @@ function RecitationForm({
             min={Number(from) || 1}
             max={max}
             value={to}
-            onChange={(e) => setTo(e.target.value)}
+            onChange={(e) => {
+              setTyped(null);
+              setTo(e.target.value);
+            }}
             className={inputCls}
             dir="ltr"
           />
@@ -299,6 +316,7 @@ function RecitationForm({
           disabled={!surah}
           onClick={() => {
             if (!surah) return;
+            setTyped(null);
             setFrom("1");
             setTo(String(surah.ayahs));
           }}
@@ -307,7 +325,6 @@ function RecitationForm({
           السورة كاملة
         </button>
       </div>
-      )}
 
       <Field label="ملاحظة (اختياري)">
         <input name="note" maxLength={300} className={inputCls} />

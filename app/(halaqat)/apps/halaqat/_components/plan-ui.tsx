@@ -50,54 +50,15 @@ export function AyahPoint({
 
 const JUZ = Array.from({ length: 30 }, (_, i) => i + 1);
 
-export type RangeMode = "ayah" | "page";
-const MODE_KEY = "hq-range-mode";
-
-/** Whether ranges are typed by ayah or by page; the last choice is remembered on this device. */
-export function useRangeMode() {
-  const [mode, setMode] = useState<RangeMode>(() =>
-    typeof window !== "undefined" && window.localStorage.getItem(MODE_KEY) === "page" ? "page" : "ayah"
-  );
-  const change = (m: RangeMode) => {
-    setMode(m);
-    window.localStorage.setItem(MODE_KEY, m);
-  };
-  return [mode, change] as const;
-}
-
-export function ModeToggle({ mode, onChange }: { mode: RangeMode; onChange: (m: RangeMode) => void }) {
-  return (
-    <div role="radiogroup" aria-label="طريقة الإدخال" className="inline-flex rounded-md border border-line bg-surface p-0.5 text-xs">
-      {(
-        [
-          ["ayah", "بالآية"],
-          ["page", "بالصفحة"],
-        ] as const
-      ).map(([m, label]) => (
-        <button
-          key={m}
-          type="button"
-          role="radio"
-          aria-checked={mode === m}
-          onClick={() => onChange(m)}
-          className={`h-7 rounded px-3 transition-colors ${mode === m ? "bg-primary text-white" : "text-muted hover:text-ink"}`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** A page range (1 - 604) as whole pages of ayahs, or null if not valid yet. */
 export function pagesToRange(fromPage: string, toPage: string): Range | null {
   const a = Number(fromPage);
   const b = Number(toPage || fromPage);
-  if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b > TOTAL_PAGES || b < a) return null;
+  if (!fromPage || !Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b > TOTAL_PAGES || b < a) return null;
   return { from: pageFirst(a), to: pageLast(b) };
 }
 
-/** "من صفحة / إلى صفحة" inputs with what they cover underneath. */
+/** "من صفحة / إلى صفحة" inputs; they sit above the ayah fields and fill them. */
 export function PageInputs({
   from,
   to,
@@ -111,43 +72,39 @@ export function PageInputs({
   onTo: (v: string) => void;
   names?: { from: string; to: string };
 }) {
-  const r = pagesToRange(from, to);
   return (
-    <div className="space-y-1">
-      <div className="grid grid-cols-2 gap-2 sm:w-64">
-        {(
-          [
-            ["من صفحة", from, onFrom, names?.from],
-            ["إلى صفحة", to, onTo, names?.to],
-          ] as const
-        ).map(([label, value, set, name]) => (
-          <Field key={label} label={label}>
-            <input
-              name={name}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={TOTAL_PAGES}
-              value={value}
-              onChange={(e) => set(e.target.value)}
-              className={inputCls}
-              dir="ltr"
-            />
-          </Field>
-        ))}
-      </div>
-      {r && <p className="text-xs text-muted">{ayahRangeLabel(r.from, r.to)}</p>}
+    <div className="grid grid-cols-2 gap-2 sm:w-64">
+      {(
+        [
+          ["من صفحة", from, onFrom, names?.from],
+          ["إلى صفحة", to, onTo, names?.to],
+        ] as const
+      ).map(([label, value, set, name]) => (
+        <Field key={label} label={label}>
+          <input
+            name={name}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={TOTAL_PAGES}
+            value={value}
+            onChange={(e) => set(e.target.value)}
+            className={inputCls}
+            dir="ltr"
+          />
+        </Field>
+      ))}
     </div>
   );
 }
 
 /**
- * "From surah/ayah - to surah/ayah", e.g. الملك 1 to الناس 6, or by page with the
- * switch. With `juz`, two quick selects fill it with whole juz. Either way it submits
- * `${prefix}_from_surah`, `_from_ayah`, `_to_surah`, `_to_ayah`.
+ * Pages on top, then "from surah/ayah - to surah/ayah" (e.g. الملك 1 to الناس 6).
+ * Typing pages fills the ayah fields; typing ayahs updates the pages. With `juz`, two
+ * quick selects fill it with whole juz. Submits `${prefix}_from_surah`, `_from_ayah`,
+ * `_to_surah`, `_to_ayah`.
  */
 export function AyahRange({ prefix, initial, juz }: { prefix: string; initial?: Range | null; juz?: boolean }) {
-  const [mode, setMode] = useRangeMode();
   const a = initial ? fromIndex(initial.from) : null;
   const b = initial ? fromIndex(initial.to) : null;
   const [fs, setFs] = useState(a?.surah ?? 0);
@@ -157,94 +114,125 @@ export function AyahRange({ prefix, initial, juz }: { prefix: string; initial?: 
   const [fp, setFp] = useState(initial ? String(pageOf(initial.from)) : "");
   const [tp, setTp] = useState(initial ? String(pageOf(initial.to)) : "");
 
-  const setFrom = (i: number) => {
+  const fillFrom = (i: number) => {
     const p = fromIndex(i);
     setFs(p.surah);
     setFa(String(p.ayah));
-    setFp(String(pageOf(i)));
   };
-  const setTo = (i: number) => {
+  const fillTo = (i: number) => {
     const p = fromIndex(i);
     setTs(p.surah);
     setTa(String(p.ayah));
-    setTp(String(pageOf(i)));
+  };
+  /** Ayah fields from pages. */
+  const fromPages = (f: string, t: string) => {
+    const r = pagesToRange(f, t);
+    if (!r) return;
+    fillFrom(r.from);
+    fillTo(r.to);
+  };
+  /** Page fields from ayahs. */
+  const syncPages = (s: number, ayah: string, set: (v: string) => void) => {
+    const i = s ? toIndex(s, Number(ayah)) : null;
+    if (i) set(String(pageOf(i)));
   };
 
   const from = fs ? toIndex(fs, Number(fa)) : null;
   const to = ts ? toIndex(ts, Number(ta)) : null;
   const summary = from && to && to >= from ? `${ayahRangeLabel(from, to)} - ${fmtPages(measure(from, to))} تقريباً` : "";
-  const byPage = mode === "page" ? pagesToRange(fp, tp) : null;
-  const pf = byPage ? fromIndex(byPage.from) : null;
-  const pt = byPage ? fromIndex(byPage.to) : null;
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-        <ModeToggle mode={mode} onChange={setMode} />
-        {juz && (
-          <>
-            <span>اختيار سريع بالأجزاء:</span>
-            <select aria-label="من الجزء" defaultValue="" onChange={(e) => e.target.value && setFrom(juzFirst(Number(e.target.value)))} className="h-8 w-24 rounded-md border border-line bg-surface px-2 text-xs outline-none focus:border-primary">
-              <option value="">من الجزء</option>
-              {JUZ.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-            <select aria-label="إلى الجزء" defaultValue="" onChange={(e) => e.target.value && setTo(juzLast(Number(e.target.value)))} className="h-8 w-24 rounded-md border border-line bg-surface px-2 text-xs outline-none focus:border-primary">
-              <option value="">إلى الجزء</option>
-              {JUZ.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </>
-        )}
-      </div>
-
-      {mode === "page" ? (
-        <>
-          <PageInputs from={fp} to={tp} onFrom={setFp} onTo={setTp} />
-          {pf && pt && (
-            <>
-              <input type="hidden" name={`${prefix}_from_surah`} value={pf.surah} />
-              <input type="hidden" name={`${prefix}_from_ayah`} value={pf.ayah} />
-              <input type="hidden" name={`${prefix}_to_surah`} value={pt.surah} />
-              <input type="hidden" name={`${prefix}_to_ayah`} value={pt.ayah} />
-            </>
-          )}
-        </>
-      ) : (
-        <>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <AyahPoint
-              label="من"
-              surah={fs}
-              ayah={fa}
-              names={{ surah: `${prefix}_from_surah`, ayah: `${prefix}_from_ayah` }}
-              onSurah={(id) => {
-                setFs(id);
-                setFa("1");
-              }}
-              onAyah={setFa}
-            />
-            <AyahPoint
-              label="إلى"
-              surah={ts}
-              ayah={ta}
-              names={{ surah: `${prefix}_to_surah`, ayah: `${prefix}_to_ayah` }}
-              onSurah={(id) => {
-                setTs(id);
-                setTa(String(SURAHS[id - 1].ayahs));
-              }}
-              onAyah={setTa}
-            />
-          </div>
-          {summary && <p className="text-xs text-muted">{summary}</p>}
-        </>
+      {juz && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          <span>اختيار سريع بالأجزاء:</span>
+          <select
+            aria-label="من الجزء"
+            defaultValue=""
+            onChange={(e) => {
+              if (!e.target.value) return;
+              const i = juzFirst(Number(e.target.value));
+              fillFrom(i);
+              setFp(String(pageOf(i)));
+            }}
+            className="h-8 w-24 rounded-md border border-line bg-surface px-2 text-xs outline-none focus:border-primary"
+          >
+            <option value="">من الجزء</option>
+            {JUZ.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="إلى الجزء"
+            defaultValue=""
+            onChange={(e) => {
+              if (!e.target.value) return;
+              const i = juzLast(Number(e.target.value));
+              fillTo(i);
+              setTp(String(pageOf(i)));
+            }}
+            className="h-8 w-24 rounded-md border border-line bg-surface px-2 text-xs outline-none focus:border-primary"
+          >
+            <option value="">إلى الجزء</option>
+            {JUZ.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </div>
       )}
+
+      <PageInputs
+        from={fp}
+        to={tp}
+        onFrom={(v) => {
+          setFp(v);
+          fromPages(v, tp && Number(tp) >= Number(v) ? tp : v);
+          if (!tp || Number(tp) < Number(v)) setTp(v);
+        }}
+        onTo={(v) => {
+          setTp(v);
+          fromPages(fp || v, v);
+        }}
+      />
+
+      <div className="grid gap-2 sm:grid-cols-2">
+        <AyahPoint
+          label="من"
+          surah={fs}
+          ayah={fa}
+          names={{ surah: `${prefix}_from_surah`, ayah: `${prefix}_from_ayah` }}
+          onSurah={(id) => {
+            setFs(id);
+            setFa("1");
+            syncPages(id, "1", setFp);
+          }}
+          onAyah={(v) => {
+            setFa(v);
+            syncPages(fs, v, setFp);
+          }}
+        />
+        <AyahPoint
+          label="إلى"
+          surah={ts}
+          ayah={ta}
+          names={{ surah: `${prefix}_to_surah`, ayah: `${prefix}_to_ayah` }}
+          onSurah={(id) => {
+            const end = String(SURAHS[id - 1].ayahs);
+            setTs(id);
+            setTa(end);
+            syncPages(id, end, setTp);
+          }}
+          onAyah={(v) => {
+            setTa(v);
+            syncPages(ts, v, setTp);
+          }}
+        />
+      </div>
+      {summary && <p className="text-xs text-muted">{summary}</p>}
     </div>
   );
 }
