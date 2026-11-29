@@ -246,7 +246,7 @@ export function AyahRange({
       )}
       {shown && (
         <p className="text-xs text-muted">
-          {ayahRangeLabel(shown.from, shown.to)} - {fmtPages(measure(shown.from, shown.to))} تقريباً
+          {ayahRangeLabel(shown.from, shown.to)} - {shown.to - shown.from + 1} آية، {fmtPages(measure(shown.from, shown.to))} تقريباً
         </p>
       )}
     </div>

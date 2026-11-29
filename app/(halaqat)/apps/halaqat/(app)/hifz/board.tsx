@@ -326,6 +326,16 @@ function RecitationForm({
           </button>
         </div>
       )}
+      {mode === "ayah" && surah && (
+        <p className="text-xs text-muted">
+          عدد آيات سورة {surah.name}: <b className="tabular-nums text-ink">{surah.ayahs}</b>
+          {Number(from) >= 1 && Number(to) >= Number(from) && Number(to) <= surah.ayahs && (
+            <>
+              {" "}- المسجّل: <b className="tabular-nums text-ink">{Number(to) - Number(from) + 1}</b> آية
+            </>
+          )}
+        </p>
+      )}
 
       <Field label="ملاحظة (اختياري)">
         <input name="note" maxLength={300} className={inputCls} />
