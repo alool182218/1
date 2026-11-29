@@ -25,6 +25,7 @@ export const SETTING_GROUPS = [
     items: [
       { key: "teacher_add_students", label: "تسجيل طلاب جدد", hint: "في حلقاتهم" },
       { key: "teacher_edit_students", label: "تعديل بيانات الطلاب", hint: "الاسم وولي الأمر والحلقة" },
+      { key: "teacher_edit_records", label: "تعديل تسجيلات الحفظ والمراجعة", hint: "زر التعديل بجانب التسجيل" },
       { key: "teacher_delete_records", label: "حذف تسجيلات الحفظ والمراجعة", hint: "زر الحذف بجانب التسجيل" },
       { key: "teacher_reports", label: "عرض التقارير", hint: "قسم التقارير في القائمة" },
     ],

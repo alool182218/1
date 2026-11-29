@@ -39,7 +39,7 @@ async function StudentProfile({ params }: { params: Promise<{ id: string }> }) {
       .limit(400),
     supabase
       .from("hq_recitations")
-      .select("id, student_id, day, kind, surah, from_ayah, to_ayah, grade, note")
+      .select("id, student_id, day, kind, surah, from_ayah, to_ayah, grade, note, entry")
       .eq("student_id", id)
       .order("day", { ascending: false })
       .order("id", { ascending: false })

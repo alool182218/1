@@ -6,7 +6,7 @@ import { getStaff } from "../../_lib/auth";
 import { BASE } from "../../_lib/supabase";
 import { addDays, formatDay, formatHijri, isIsoDate, today } from "../../_lib/dates";
 import { nextOnCourse, planFromRecords, type Rec } from "../../_lib/plan";
-import { toIndex } from "../../_lib/quran";
+import { TOTAL_AYAHS, toIndex } from "../../_lib/quran";
 import type { Review, ReviewPart } from "../../_lib/review";
 import type { RangeMode } from "../../_components/plan-ui";
 import { can, getSettings } from "../../_lib/settings";
@@ -61,7 +61,7 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
   const [{ data: records }, { data: history }, { data: hifz }] = await Promise.all([
     supabase
       .from("hq_reviews")
-      .select("id, student_id, day, part, from_ayah, to_ayah")
+      .select("id, student_id, day, part, from_ayah, to_ayah, entry")
       .eq("halaqa_id", halaqaId)
       .eq("day", day)
       .order("id")
@@ -97,24 +97,35 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
     list.push({ day: r.day, from: r.from_ayah, to: r.to_ayah });
     recs.set(k, list);
   }
-  // What each student has memorized or reviewed: the moving review goes round it.
-  const extent = new Map<number, { from: number; to: number }>();
-  const widen = (id: number, from: number, to: number) => {
-    const e = extent.get(id);
-    extent.set(id, e ? { from: Math.min(e.from, from), to: Math.max(e.to, to) } : { from, to });
-  };
-  for (const r of hifz ?? []) {
-    const a = toIndex(r.surah, r.from_ayah);
-    const b = toIndex(r.surah, r.to_ayah);
-    if (a && b) widen(r.student_id, a, b);
+  // The moving review goes round from where it was started (its earliest recorded
+  // start, e.g. السجدة page 2) to the end of what the student has memorized, or to
+  // الناس when no memorization is recorded; then it starts again from that start.
+  const movingStart = new Map<number, number>();
+  const movingEnd = new Map<number, number>();
+  for (const r of history ?? []) {
+    if (r.part !== "moving") continue;
+    movingStart.set(r.student_id, Math.min(movingStart.get(r.student_id) ?? Infinity, r.from_ayah));
+    movingEnd.set(r.student_id, Math.max(movingEnd.get(r.student_id) ?? 0, r.to_ayah));
   }
-  for (const r of history ?? []) if (r.part === "moving") widen(r.student_id, r.from_ayah, r.to_ayah);
+  const hifzEnd = new Map<number, number>();
+  for (const r of hifz ?? []) {
+    const b = toIndex(r.surah, r.to_ayah);
+    if (b) hifzEnd.set(r.student_id, Math.max(hifzEnd.get(r.student_id) ?? 0, b));
+  }
+  const extent = new Map<number, { from: number; to: number }>();
+  for (const [id, from] of movingStart) {
+    extent.set(id, { from, to: Math.max(movingEnd.get(id) ?? 0, hifzEnd.get(id) ?? TOTAL_AYAHS) });
+  }
 
   // History is newest first: the first row per student and part is the last recording.
   const modes = new Map<string, RangeMode>();
   for (const r of history ?? []) if (!modes.has(`${r.student_id}-${r.part}`)) modes.set(`${r.student_id}-${r.part}`, r.entry);
 
-  const [settings, canDelete] = await Promise.all([getSettings(), can("teacher_delete_records")]);
+  const [settings, canDelete, canEdit] = await Promise.all([
+    getSettings(),
+    can("teacher_delete_records"),
+    can("teacher_edit_records"),
+  ]);
   const plans: Record<number, StudentPlan> = {};
   for (const id of ids) {
     const fixed = recs.get(`${id}-fixed`) ?? [];
@@ -162,6 +173,7 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
           records={records ?? []}
           plans={plans}
           canDelete={canDelete}
+          canEdit={canEdit}
           planView={{ on: settings.review_plan, week: settings.review_week, month: settings.review_month }}
         />
       )}

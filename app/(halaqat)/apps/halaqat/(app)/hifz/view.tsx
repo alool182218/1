@@ -64,7 +64,7 @@ async function Recitations({ kind, searchParams }: { kind: RecitationKind; searc
   const [{ data: records }, { data: history }] = await Promise.all([
     supabase
       .from("hq_recitations")
-      .select("id, student_id, day, kind, surah, from_ayah, to_ayah, grade, note")
+      .select("id, student_id, day, kind, surah, from_ayah, to_ayah, grade, note, entry")
       .eq("halaqa_id", halaqaId)
       .eq("day", day)
       .eq("kind", kind)
@@ -87,7 +87,11 @@ async function Recitations({ kind, searchParams }: { kind: RecitationKind; searc
   const last: Record<number, LastPosition> = {};
   for (const r of history ?? []) last[r.student_id] ??= { surah: r.surah, to_ayah: r.to_ayah };
 
-  const [settings, canDelete] = await Promise.all([getSettings(), can("teacher_delete_records")]);
+  const [settings, canDelete, canEdit] = await Promise.all([
+    getSettings(),
+    can("teacher_delete_records"),
+    can("teacher_edit_records"),
+  ]);
   const built = kind === "hifz" && ids.length ? await hifzPlans(supabase, ids, day) : { plans: {}, modes: {} };
   // With the plan turned off, no portion or plan is shown (the entry mode still applies).
   const plans = settings.hifz_plan ? built.plans : {};
@@ -128,6 +132,7 @@ async function Recitations({ kind, searchParams }: { kind: RecitationKind; searc
           plans={plans}
           modes={modes}
           canDelete={canDelete}
+          canEdit={canEdit}
           planView={{ week: settings.hifz_week, month: settings.hifz_month }}
         />
       )}

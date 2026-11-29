@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { CalendarRange, Plus, X } from "lucide-react";
+import { CalendarRange, Pencil, Plus, X } from "lucide-react";
 import { GRADE, rangeLabel, type Recitation, type RecitationKind, type Surah } from "../../_lib/hifz";
 import { ErrorNote, Field, btn, inputCls } from "../../_components/ui";
 import { Submit } from "../../_components/submit";
@@ -11,7 +11,7 @@ import { fmtPages, type Plan, type Range } from "../../_lib/plan";
 import { ayahRangeLabel, fromIndex, pageFirst, pageLast, pageOf, toIndex } from "../../_lib/quran";
 import type { FormState } from "../../_lib/types";
 import { ModeToggle, PlanTables, pagesToRange, rangesLabel, type RangeMode } from "../../_components/plan-ui";
-import { addRecitation, deleteRecitation } from "./actions";
+import { addRecitation, deleteRecitation, updateRecitation } from "./actions";
 
 type Row = { id: number; name: string };
 /** Where a student's last recitation of this kind ended. */
@@ -60,6 +60,7 @@ export function RecitationBoard({
   plans = {},
   modes = {},
   canDelete = true,
+  canEdit = true,
   planView = { week: true, month: true },
 }: {
   kind: RecitationKind;
@@ -73,10 +74,11 @@ export function RecitationBoard({
   /** How each student's last recording was typed; the form opens that way. */
   modes?: Record<number, RangeMode>;
   canDelete?: boolean;
+  canEdit?: boolean;
   /** Which plan views are turned on; with neither, only today's portion shows. */
   planView?: { week: boolean; month: boolean };
 }) {
-  const [open, setOpen] = useState<{ id: number; mode: "record" | "plan" } | null>(null);
+  const [open, setOpen] = useState<{ id: number; mode: "record" | "plan" | "edit"; rec?: number } | null>(null);
   const byId = new Map(surahs.map((s) => [s.id, s]));
   const done = new Set(records.map((r) => r.student_id));
 
@@ -96,6 +98,7 @@ export function RecitationBoard({
           const mine = records.filter((r) => r.student_id === st.id);
           const pos = last[st.id];
           const isOpen = open?.id === st.id ? open.mode : null;
+          const editing = isOpen === "edit" ? mine.find((r) => r.id === open?.rec) : undefined;
           const sp = plans[st.id];
           const today = sp?.schedule.days.find((d) => d.day === day && d.status === "planned") ?? null;
           return (
@@ -158,6 +161,17 @@ export function RecitationBoard({
                       >
                         <span>{rangeLabel(byId.get(r.surah), r.from_ayah, r.to_ayah)}</span>
                         {g && <span className={`rounded px-1.5 py-0.5 ${g.soft}`}>{g.label}</span>}
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => setOpen({ id: st.id, mode: "edit", rec: r.id })}
+                            aria-label="تعديل"
+                            title="تعديل"
+                            className="flex size-5 items-center justify-center rounded text-muted hover:bg-primary-soft hover:text-primary"
+                          >
+                            <Pencil size={11} strokeWidth={2} />
+                          </button>
+                        )}
                         {canDelete && (
                           <form action={deleteRecitation.bind(null, r.id)}>
                             <ConfirmSubmit
@@ -175,6 +189,18 @@ export function RecitationBoard({
                 </ul>
               )}
 
+              {editing && (
+                <RecitationForm
+                  key={editing.id}
+                  action={updateRecitation.bind(null, editing.id)}
+                  surahs={surahs}
+                  start={{ surah: editing.surah, from: String(editing.from_ayah), to: String(editing.to_ayah) }}
+                  initialMode={editing.entry}
+                  initialNote={editing.note ?? ""}
+                  submitLabel="حفظ التعديل"
+                  onClose={() => setOpen(null)}
+                />
+              )}
               {isOpen === "record" && (
                 <RecitationForm
                   action={addRecitation.bind(null, kind, halaqaId, day, st.id)}
@@ -224,12 +250,16 @@ function RecitationForm({
   surahs,
   start,
   initialMode,
+  initialNote = "",
+  submitLabel = "حفظ التسجيل",
   onClose,
 }: {
   action: (prev: FormState, fd: FormData) => Promise<FormState>;
   surahs: Surah[];
   start: Prefill;
   initialMode: RangeMode;
+  initialNote?: string;
+  submitLabel?: string;
   onClose: () => void;
 }) {
   const [state, formAction] = useActionState(action, undefined);
@@ -403,13 +433,13 @@ function RecitationForm({
       )}
 
       <Field label="ملاحظة (اختياري)">
-        <input name="note" maxLength={300} className={inputCls} />
+        <input name="note" maxLength={300} defaultValue={initialNote} className={inputCls} />
       </Field>
 
       {state?.error && <ErrorNote>{state.error}</ErrorNote>}
 
       <div className="flex gap-2">
-        <Submit className={btn.primary}>حفظ التسجيل</Submit>
+        <Submit className={btn.primary}>{submitLabel}</Submit>
         <button type="button" onClick={onClose} className={btn.ghost}>
           إلغاء
         </button>

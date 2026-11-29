@@ -39,6 +39,26 @@ export async function addReviews(
   return { ok: "تم التسجيل." };
 }
 
+/** Change a recorded review (its range). */
+export async function updateReview(id: number, _prev: FormState, fd: FormData): Promise<FormState> {
+  if (!Number.isInteger(id)) return { error: "بيانات غير صالحة." };
+  const range = readRange(fd, "edit", "المقطع");
+  if (typeof range === "string") return { error: range };
+  if (!range) return { error: "حدّد المقطع." };
+  const entry = fd.get("edit_entry") === "page" ? "page" : "ayah";
+
+  const { supabase } = await getStaff();
+  const { error, count } = await supabase
+    .from("hq_reviews")
+    .update({ from_ayah: range.from, to_ayah: range.to, entry }, { count: "exact" })
+    .eq("id", id);
+  if (error) return { error: "لم يتم الحفظ. تأكد من صلاحيتك على هذه الحلقة." };
+  if (count === 0) return { error: "لا تملك صلاحية تعديل هذا التسجيل." };
+
+  refresh();
+  return { ok: "تم التعديل." };
+}
+
 export async function deleteReview(id: number) {
   if (!Number.isInteger(id)) return;
   const { supabase } = await getStaff();

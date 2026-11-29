@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { CalendarRange, Check, Plus, X } from "lucide-react";
+import { CalendarRange, Check, Pencil, Plus, X } from "lucide-react";
 import { fmtPages, type Plan, type Range } from "../../_lib/plan";
 import { ayahRangeLabel } from "../../_lib/quran";
 import { PART, PARTS, type Review, type ReviewPart } from "../../_lib/review";
@@ -10,12 +10,12 @@ import { ErrorNote, btn } from "../../_components/ui";
 import { Submit } from "../../_components/submit";
 import { ConfirmSubmit } from "../../_components/confirm";
 import { AyahRange, PlanTables, rangesLabel, type RangeMode } from "../../_components/plan-ui";
-import { addReviews, deleteReview } from "./actions";
+import { addReviews, deleteReview, updateReview } from "./actions";
 
 type Row = { id: number; name: string };
 /** Built from the records: the fixed portion repeats, the moving one goes on. */
 export type StudentPlan = { fixed: Range | null; moving: Plan | null; modes: Record<ReviewPart, RangeMode> };
-type Panel = { id: number; mode: "record" | "plan" } | null;
+type Panel = { id: number; mode: "record" | "plan" | "edit"; rec?: number } | null;
 type Portion = { fixed: Range | null; moving: { ranges: Range[]; size: number } | null };
 
 /** What the plan asks of a student on the selected day. */
@@ -31,6 +31,7 @@ export function ReviewBoard({
   records,
   plans,
   canDelete = true,
+  canEdit = true,
   planView = { on: true, week: true, month: true },
 }: {
   halaqaId: number;
@@ -39,6 +40,7 @@ export function ReviewBoard({
   records: Review[];
   plans: Record<number, StudentPlan>;
   canDelete?: boolean;
+  canEdit?: boolean;
   /** Plan switches from the permissions page. */
   planView?: { on: boolean; week: boolean; month: boolean };
 }) {
@@ -64,6 +66,7 @@ export function ReviewBoard({
           const mine = records.filter((r) => r.student_id === st.id);
           const portion = todayPortion(sp, day);
           const isOpen = panel?.id === st.id ? panel.mode : null;
+          const editing = isOpen === "edit" ? mine.find((r) => r.id === panel?.rec) : undefined;
           const doneParts = new Set(mine.map((r) => r.part));
           const hasPlan = !!sp?.fixed || !!sp?.moving;
           return (
@@ -129,6 +132,17 @@ export function ReviewBoard({
                       <Check size={12} strokeWidth={2} className="text-present" aria-hidden />
                       <span className="text-muted">{PART[r.part].label}</span>
                       <span>{ayahRangeLabel(r.from_ayah, r.to_ayah)}</span>
+                      {canEdit && (
+                        <button
+                            type="button"
+                            onClick={() => setPanel({ id: st.id, mode: "edit", rec: r.id })}
+                            aria-label="تعديل"
+                            title="تعديل"
+                            className="flex size-5 items-center justify-center rounded text-muted hover:bg-primary-soft hover:text-primary"
+                          >
+                            <Pencil size={11} strokeWidth={2} />
+                          </button>
+                      )}
                       {canDelete && (
                         <form action={deleteReview.bind(null, r.id)}>
                           <ConfirmSubmit
@@ -145,6 +159,7 @@ export function ReviewBoard({
                 </ul>
               )}
 
+              {editing && <EditReviewForm key={editing.id} review={editing} onClose={close} />}
               {isOpen === "record" && (
                 <RecordForm
                   action={addReviews.bind(null, halaqaId, day, st.id)}
@@ -239,6 +254,31 @@ function RecordForm({
 
       <div className="flex gap-2">
         <Submit className={btn.primary}>حفظ التسجيل</Submit>
+        <button type="button" onClick={onClose} className={btn.ghost}>
+          إلغاء
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Change one recorded review. */
+function EditReviewForm({ review, onClose }: { review: Review; onClose: () => void }) {
+  const [state, formAction] = useActionState(updateReview.bind(null, review.id), undefined);
+
+  useEffect(() => {
+    if (state?.ok) onClose();
+  }, [state, onClose]);
+
+  return (
+    <form action={formAction} className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
+      <p className="text-xs font-bold">تعديل {PART[review.part].label}</p>
+      <AyahRange prefix="edit" initial={{ from: review.from_ayah, to: review.to_ayah }} initialMode={review.entry} />
+
+      {state?.error && <ErrorNote>{state.error}</ErrorNote>}
+
+      <div className="flex gap-2">
+        <Submit className={btn.primary}>حفظ التعديل</Submit>
         <button type="button" onClick={onClose} className={btn.ghost}>
           إلغاء
         </button>

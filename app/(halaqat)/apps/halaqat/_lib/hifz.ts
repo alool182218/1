@@ -17,6 +17,8 @@ export type Recitation = {
   /** Older records only; grades are no longer recorded. */
   grade: Grade | null;
   note: string | null;
+  /** How it was typed: by ayah or by page. */
+  entry: "ayah" | "page";
 };
 
 export const KINDS: RecitationKind[] = ["hifz", "muraja"];

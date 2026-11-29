@@ -13,4 +13,6 @@ export type Review = {
   part: ReviewPart;
   from_ayah: number;
   to_ayah: number;
+  /** How it was typed: by ayah or by page. */
+  entry: "ayah" | "page";
 };
