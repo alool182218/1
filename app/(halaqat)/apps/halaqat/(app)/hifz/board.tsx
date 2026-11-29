@@ -6,6 +6,7 @@ import { GRADE, GRADES, rangeLabel, type Grade, type Recitation, type Recitation
 import { ErrorNote, Field, btn, inputCls } from "../../_components/ui";
 import { Submit } from "../../_components/submit";
 import { ConfirmSubmit } from "../../_components/confirm";
+import { SurahPicker } from "../../_components/surah-picker";
 import { addRecitation, deleteRecitation } from "./actions";
 
 type Row = { id: number; name: string };
@@ -158,26 +159,18 @@ function RecitationForm({
 
       <div className="grid gap-3 sm:grid-cols-[1fr_6rem_6rem_auto] sm:items-end">
         <Field label="السورة">
-          <select
+          <SurahPicker
             name="surah"
             required
-            value={surahId || ""}
-            onChange={(e) => {
-              setSurahId(Number(e.target.value));
+            surahs={surahs}
+            value={surahId}
+            detail={(s) => `${s.ayahs} آية`}
+            onChange={(id) => {
+              setSurahId(id);
               setFrom("");
               setTo("");
             }}
-            className={inputCls}
-          >
-            <option value="" disabled>
-              اختر السورة
-            </option>
-            {surahs.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.id}. {s.name} ({s.ayahs} آية)
-              </option>
-            ))}
-          </select>
+          />
         </Field>
         <Field label="من آية">
           <input

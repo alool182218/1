@@ -39,4 +39,6 @@ const short = new Intl.DateTimeFormat("ar", { day: "numeric", month: "short", ti
 
 export const formatDay = (day: string) => gregorian.format(at(day));
 export const formatHijri = (day: string) => hijri.format(at(day));
-export const formatShort = (day: string) => short.format(at(day));
+const weekdayFmt = new Intl.DateTimeFormat("ar", { weekday: "long", timeZone: "UTC" });
+export const formatWeekday = (day: string) => weekdayFmt.format(at(day));
+export const formatShort =(day: string) => short.format(at(day));
