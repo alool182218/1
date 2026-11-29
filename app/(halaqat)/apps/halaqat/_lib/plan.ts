@@ -137,7 +137,8 @@ export const fmtPages = (pages: number) => `${Math.round(pages * 2) / 2} ص`;
 export type Rec = { day: string; from: number; to: number };
 
 export type PlanDay = { day: string; ranges: Range[]; size: number; status: "done" | "missed" | "planned" };
-export type PlanWeek = { start: string; done: number; planned: number; ranges: Range[] };
+/** A week of the month: `n` is its number in the month (1 = the week the month starts in). */
+export type PlanWeek = { n: number; start: string; done: number; planned: number; ranges: Range[] };
 
 export type Plan = {
   daily: number; // pages per study day, from the latest recorded day
@@ -194,9 +195,12 @@ export function planFromRecords(course: Course | null, start: number | null, day
   const inMonth = days.filter((p) => p.day >= month.start && p.day <= month.end);
 
   const weeks: PlanWeek[] = [];
-  for (let s = weekStart(month.start); s <= month.end; s = addDays(s, 7)) {
+  // Weeks that ended before the first record have nothing to show and are left out.
+  for (let s = weekStart(month.start), n = 1; s <= month.end; s = addDays(s, 7), n++) {
+    if (addDays(s, 6) < recs[0].day) continue;
     const list = inMonth.filter((p) => p.day >= s && p.day <= addDays(s, 6));
     weeks.push({
+      n,
       start: s < month.start ? month.start : s,
       done: sum(list, "done"),
       planned: sum(list, "planned"),
