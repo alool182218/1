@@ -334,9 +334,9 @@ function DayLine({
   mark?: { value: boolean | undefined; onChange: (v: boolean | null) => void };
 }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex min-w-0 items-center gap-2 sm:px-2 sm:first:pr-0">
       {label && <span className="w-10 shrink-0 text-muted">{label}</span>}
-      <span className="flex-1">{!day || day.status === "missed" ? "-" : span(day.ranges) || "-"}</span>
+      <span className="min-w-0 flex-1">{!day || day.status === "missed" ? "-" : span(day.ranges) || "-"}</span>
       {day && day.size > 0 && <span className="shrink-0 tabular-nums text-muted">{fmtPages(day.size)}</span>}
       {mark && <MarkButtons value={mark.value} onChange={mark.onChange} />}
     </div>
@@ -437,7 +437,7 @@ export function PlanTables({
                 <span className="w-24 shrink-0">
                   {formatWeekday(d)} <span className="text-muted">{formatShort(d)}</span>
                 </span>
-                <div className="min-w-0 flex-1 space-y-0.5">
+                <div className={`grid min-w-0 flex-1 gap-x-4 gap-y-1 ${tracks.length > 1 ? "sm:grid-cols-2 sm:divide-x sm:divide-x-reverse sm:divide-line" : ""}`}>
                   {tracks.map((t, i) => (
                     <DayLine
                       key={i}
@@ -461,7 +461,7 @@ export function PlanTables({
                 <span className="w-24 shrink-0">
                   الأسبوع {n + 1} <span className="text-muted">{formatShort(w.start)}</span>
                 </span>
-                <div className="min-w-0 flex-1 space-y-0.5">
+                <div className={`grid min-w-0 flex-1 gap-x-4 gap-y-1 ${tracks.length > 1 ? "sm:grid-cols-2 sm:divide-x sm:divide-x-reverse sm:divide-line" : ""}`}>
                   {tracks.map((t, i) => (
                     <WeekLine key={i} label={t.label} week={t.plan.month.weeks.find((x) => x.start === w.start)} />
                   ))}
