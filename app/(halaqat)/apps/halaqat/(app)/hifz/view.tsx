@@ -179,7 +179,7 @@ type ManualRow = {
 };
 
 /** Each student's memorization plan: their manual plan if set, else built from their records. */
-async function hifzPlans(supabase: Awaited<ReturnType<typeof getStaff>>["supabase"], ids: number[], day: string) {
+export async function hifzPlans(supabase: Awaited<ReturnType<typeof getStaff>>["supabase"], ids: number[], day: string) {
   const [{ data: rows }, { data: manualRows }] = await Promise.all([
     supabase
       .from("hq_recitations")

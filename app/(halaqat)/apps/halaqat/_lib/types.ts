@@ -1,4 +1,16 @@
-export type Role = "admin" | "teacher";
+export type Role = "admin" | "supervisor" | "teacher" | "student" | "guardian";
+
+/** Account kinds, in the order they are listed. */
+export const ROLES: Role[] = ["admin", "supervisor", "teacher", "student", "guardian"];
+export const ROLE_LABEL: Record<Role, string> = {
+  admin: "مدير البرنامج",
+  supervisor: "مدير الحلقة",
+  teacher: "معلم",
+  student: "طالب",
+  guardian: "ولي أمر",
+};
+export const STAFF_ROLES: Role[] = ["admin", "supervisor", "teacher"];
+export const isRole = (v: unknown): v is Role => typeof v === "string" && (ROLES as string[]).includes(v);
 export type AttendanceStatus = "present" | "absent" | "late" | "excused";
 
 export type Profile = {

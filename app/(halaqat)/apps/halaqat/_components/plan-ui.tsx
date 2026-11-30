@@ -286,7 +286,8 @@ const span = (ranges: Range[]) => (ranges.length ? pagedRange(ranges[0].from, ra
 export type PlanTrack = {
   label?: string;
   plan: Plan;
-  mark?: { studentId: number; track: MarkTrack; marks: Record<string, boolean> };
+  /** `readOnly`: shows the teacher's marks without buttons (the student's and guardian's page). */
+  mark?: { studentId: number; track: MarkTrack; marks: Record<string, boolean>; readOnly?: boolean };
 };
 
 /** "أنجز" / "لم ينجز", chosen by the teacher; pressing the chosen one again clears it. */
@@ -331,14 +332,19 @@ function DayLine({
   label?: string;
   day?: PlanDay;
   /** Past and today's days: the teacher's mark and how to change it. */
-  mark?: { value: boolean | undefined; onChange: (v: boolean | null) => void };
+  mark?: { value: boolean | undefined; onChange?: (v: boolean | null) => void };
 }) {
   return (
     <div className="flex min-w-0 items-center gap-2 sm:px-2 sm:first:pr-0">
       {label && <span className="w-10 shrink-0 text-muted">{label}</span>}
       <span className="min-w-0 flex-1">{!day || day.status === "missed" ? "-" : span(day.ranges) || "-"}</span>
       {day && day.size > 0 && <span className="shrink-0 tabular-nums text-muted">{fmtPages(day.size)}</span>}
-      {mark && <MarkButtons value={mark.value} onChange={mark.onChange} />}
+      {mark?.onChange && <MarkButtons value={mark.value} onChange={mark.onChange} />}
+      {mark && !mark.onChange && mark.value !== undefined && (
+        <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] text-white ${mark.value ? "bg-present" : "bg-absent"}`}>
+          {mark.value ? "أنجز" : "لم ينجز"}
+        </span>
+      )}
     </div>
   );
 }
@@ -447,7 +453,7 @@ export function PlanTables({
                         t.mark && d <= today
                           ? {
                               value: t.mark.marks[d],
-                              onChange: (v) => setDayMark(t.mark!.studentId, d, t.mark!.track, v),
+                              onChange: t.mark.readOnly ? undefined : (v) => setDayMark(t.mark!.studentId, d, t.mark!.track, v),
                             }
                           : undefined
                       }

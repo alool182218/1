@@ -15,6 +15,7 @@ async function NewGroup() {
     .from("hq_profiles")
     .select("id, full_name")
     .eq("active", true)
+    .in("role", ["admin", "supervisor", "teacher"])
     .order("full_name");
   return <GroupForm action={createGroup} teachers={teachers ?? []} />;
 }

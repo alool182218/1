@@ -6,7 +6,8 @@ import { BookMarked, BookOpenCheck, CalendarCheck, ChartColumn, Repeat, ShieldCh
 
 const B = "/apps/halaqat";
 
-type Item = { href: string; label: string; icon: LucideIcon; adminOnly?: boolean };
+type Item = { href: string; label: string; icon: LucideIcon; adminOnly?: boolean; ownerOnly?: boolean };
+type Access = { isAdmin: boolean; isOwner: boolean; hidden?: string[] };
 
 const ITEMS: Item[] = [
   { href: B, label: "الحضور", icon: CalendarCheck },
@@ -15,21 +16,21 @@ const ITEMS: Item[] = [
   { href: `${B}/students`, label: "الطلاب", icon: Users },
   { href: `${B}/groups`, label: "الحلقات", icon: BookMarked },
   { href: `${B}/reports`, label: "التقارير", icon: ChartColumn },
-  { href: `${B}/staff`, label: "الكادر", icon: UserCog, adminOnly: true },
-  { href: `${B}/settings`, label: "الصلاحيات", icon: ShieldCheck, adminOnly: true },
+  { href: `${B}/staff`, label: "المستخدمون", icon: UserCog, adminOnly: true },
+  { href: `${B}/settings`, label: "الصلاحيات", icon: ShieldCheck, ownerOnly: true },
 ];
 
 /** `hidden`: sections turned off on the permissions page. */
-function useItems(isAdmin: boolean, hidden: string[]) {
+function useItems({ isAdmin, isOwner, hidden = [] }: Access) {
   const pathname = usePathname();
-  return ITEMS.filter((i) => (isAdmin || !i.adminOnly) && !hidden.includes(i.href)).map((i) => ({
+  return ITEMS.filter((i) => (isAdmin || !i.adminOnly) && (isOwner || !i.ownerOnly) && !hidden.includes(i.href)).map((i) => ({
     ...i,
     active: i.href === B ? pathname === B : pathname.startsWith(i.href),
   }));
 }
 
-export function SideNav({ isAdmin, hidden = [] }: { isAdmin: boolean; hidden?: string[] }) {
-  const items = useItems(isAdmin, hidden);
+export function SideNav(access: Access) {
+  const items = useItems(access);
   return (
     <nav className="flex flex-col gap-0.5">
       {items.map(({ href, label, icon: Icon, active }) => (
@@ -49,8 +50,8 @@ export function SideNav({ isAdmin, hidden = [] }: { isAdmin: boolean; hidden?: s
   );
 }
 
-export function BottomNav({ isAdmin, hidden = [] }: { isAdmin: boolean; hidden?: string[] }) {
-  const items = useItems(isAdmin, hidden);
+export function BottomNav(access: Access) {
+  const items = useItems(access);
   return (
     <nav
       className="grid border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]"

@@ -5,6 +5,7 @@ import { getStaff } from "../_lib/auth";
 import { can } from "../_lib/settings";
 import { BASE } from "../_lib/supabase";
 import { signOut } from "../login/actions";
+import { ROLE_LABEL } from "../_lib/types";
 import { btn } from "../_components/ui";
 import { BottomNav, SideNav } from "./nav";
 
@@ -19,12 +20,12 @@ function Brand() {
 }
 
 async function UserCard() {
-  const { profile, isAdmin } = await getStaff();
+  const { profile } = await getStaff();
   return (
     <div className="flex items-center gap-2 border-t border-line pt-3">
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-bold">{profile.full_name}</p>
-        <p className="text-xs text-muted">{isAdmin ? "مدير" : "معلم"}</p>
+        <p className="text-xs text-muted">{ROLE_LABEL[profile.role]}</p>
       </div>
       <form action={signOut}>
         <button type="submit" aria-label="تسجيل الخروج" title="تسجيل الخروج" className={btn.ghost}>
@@ -41,13 +42,13 @@ async function hiddenSections() {
 }
 
 async function Side() {
-  const { isAdmin } = await getStaff();
-  return <SideNav isAdmin={isAdmin} hidden={await hiddenSections()} />;
+  const { isAdmin, isOwner } = await getStaff();
+  return <SideNav isAdmin={isAdmin} isOwner={isOwner} hidden={await hiddenSections()} />;
 }
 
 async function Bottom() {
-  const { isAdmin } = await getStaff();
-  return <BottomNav isAdmin={isAdmin} hidden={await hiddenSections()} />;
+  const { isAdmin, isOwner } = await getStaff();
+  return <BottomNav isAdmin={isAdmin} isOwner={isOwner} hidden={await hiddenSections()} />;
 }
 
 async function MobileSignOut() {

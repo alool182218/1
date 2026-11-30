@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { BookOpenCheck, CalendarDays, ChevronRight, Phone, Trash2 } from "lucide-react";
+import { BookOpenCheck, CalendarDays, ChevronRight, MessageCircle, Phone, Trash2 } from "lucide-react";
 import { GRADE, KIND, rangeLabel, type Recitation, type Surah } from "../../../_lib/hifz";
 import { getStaff } from "../../../_lib/auth";
 import { can } from "../../../_lib/settings";
@@ -15,6 +15,14 @@ import { StudentForm } from "../student-form";
 import { deleteStudent, updateStudent } from "../actions";
 
 export const metadata: Metadata = { title: "ملف الطالب" };
+
+/** WhatsApp link for a phone number; Saudi local numbers (05...) get the 966 prefix. */
+function whatsapp(phone: string) {
+  let n = phone.replace(/\D/g, "").replace(/^00/, "");
+  if (/^05\d{8}$/.test(n)) n = `966${n.slice(1)}`;
+  else if (/^5\d{8}$/.test(n)) n = `966${n}`;
+  return `https://wa.me/${n}`;
+}
 
 async function StudentProfile({ params }: { params: Promise<{ id: string }> }) {
   const { id: idParam } = await params;
@@ -69,6 +77,18 @@ async function StudentProfile({ params }: { params: Promise<{ id: string }> }) {
               <a href={`tel:${student.guardian_phone}`} className="inline-flex items-center gap-1 hover:text-primary" dir="ltr">
                 <Phone size={13} strokeWidth={1.75} aria-hidden />
                 {student.guardian_phone}
+              </a>
+            )}
+            {showPhone && student.guardian_phone && (
+              <a
+                href={whatsapp(student.guardian_phone)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 hover:text-primary"
+                title="مراسلة ولي الأمر واتساب"
+              >
+                <MessageCircle size={13} strokeWidth={1.75} aria-hidden />
+                واتساب
               </a>
             )}
           </span>

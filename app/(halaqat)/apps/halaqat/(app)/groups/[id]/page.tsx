@@ -23,7 +23,7 @@ async function Group({ params }: { params: Promise<{ id: string }> }) {
   const [{ data: group }, { data: students }, { data: teachers }] = await Promise.all([
     supabase.from("hq_halaqat").select("*").eq("id", id).maybeSingle<Halaqa>(),
     supabase.from("hq_students").select("id, full_name, active").eq("halaqa_id", id).order("full_name"),
-    supabase.from("hq_profiles").select("id, full_name, active").order("full_name"),
+    supabase.from("hq_profiles").select("id, full_name, active").in("role", ["admin", "supervisor", "teacher"]).order("full_name"),
   ]);
 
   if (!group) notFound();

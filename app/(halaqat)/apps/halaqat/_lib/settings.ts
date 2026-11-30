@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { getStaff } from "./auth";
+import { getMember, getStaff } from "./auth";
 
 /** The switches on the permissions page, in groups. Every switch is on unless turned off. */
 export const SETTING_GROUPS = [
@@ -37,6 +37,15 @@ export const SETTING_GROUPS = [
       { key: "student_history", label: "سجل الحفظ والمراجعة", hint: "يظهر للمعلمين في ملف الطالب" },
     ],
   },
+  {
+    title: "حسابات الطلاب وأولياء الأمور",
+    items: [
+      { key: "portal_student", label: "دخول الطالب", hint: "جدوله وخطة الحفظ والمراجعة وحضوره وملاحظات المعلم" },
+      { key: "portal_guardian", label: "دخول ولي الأمر", hint: "حضور الطالب وإنجازه والتنبيهات والتقرير الأسبوعي" },
+      { key: "portal_plan", label: "الخطة الأسبوعية والشهرية", hint: "تظهر لهم في صفحتهم" },
+      { key: "portal_notes", label: "ملاحظات المعلم", hint: "ملاحظات تسجيل الحفظ والحضور" },
+    ],
+  },
 ] as const;
 
 export type SettingKey = (typeof SETTING_GROUPS)[number]["items"][number]["key"];
@@ -47,7 +56,7 @@ export const isSettingKey = (k: unknown): k is SettingKey => typeof k === "strin
 
 /** All switches, cached per request. */
 export const getSettings = cache(async (): Promise<Settings> => {
-  const { supabase } = await getStaff();
+  const { supabase } = await getMember();
   const { data } = await supabase.from("hq_settings").select("key, enabled");
   const out = Object.fromEntries(KEYS.map((k) => [k, true])) as Settings;
   for (const row of data ?? []) if (isSettingKey(row.key)) out[row.key] = row.enabled;
