@@ -38,7 +38,47 @@ export function nextOnCourse(course: Course, i: number): number | null {
   return info.id === 1 ? null : SURAHS[info.id - 2].offset + 1;
 }
 
+/** The ayah before `i` on a course, or null at its very start. */
+export function prevOnCourse(course: Course, i: number): number | null {
+  if (course.kind === "cycle") return i - 1 < course.from || i > course.to ? course.to : i - 1;
+  if (course.kind === "forward") return i - 1 < 1 ? null : i - 1;
+  const { info } = fromIndex(i);
+  if (i > info.offset + 1) return i - 1;
+  return info.id === 114 ? null : SURAHS[info.id].offset + SURAHS[info.id].ayahs;
+}
+
 export type Range = { from: number; to: number };
+
+/** Walk back along a course from `end` (included) for about `pages` pages, or exactly `ayahs` ayahs. */
+function takeBack(course: Course, end: number, amount: { pages?: number; ayahs?: number }) {
+  const seq: number[] = [];
+  let size = 0;
+  let cur: number | null = end;
+  const limit = course.kind === "cycle" ? course.to - course.from + 1 : TOTAL_AYAHS;
+  while (cur !== null && seq.length < limit) {
+    seq.unshift(cur);
+    size += measure(cur, cur);
+    if (amount.ayahs ? seq.length >= amount.ayahs : size >= (amount.pages ?? 1) - 0.02) break;
+    cur = prevOnCourse(course, cur);
+  }
+  // Back to the start of the surah when it is close, rather than leaving its first ayahs out.
+  if (!amount.ayahs && seq.length) {
+    const { info } = fromIndex(seq[0]);
+    const surahStart = info.offset + 1;
+    const floor = course.kind === "cycle" ? Math.max(surahStart, course.from) : surahStart;
+    if (seq[0] > floor && measure(floor, seq[0] - 1) <= Math.max(0.35 * (amount.pages ?? 1), 0.15)) {
+      for (let i = seq[0] - 1; i >= floor; i--) seq.unshift(i);
+      size = measure(seq[0], seq[seq.length - 1]);
+    }
+  }
+  const ranges: Range[] = [];
+  for (const i of seq) {
+    const r = ranges[ranges.length - 1];
+    if (r && i === r.to + 1) r.to = i;
+    else ranges.push({ from: i, to: i });
+  }
+  return { ranges, size, first: seq[0] ?? end };
+}
 
 /**
  * Take about `pages` pages along a course from `start`: the ranges, their size, and
@@ -262,6 +302,23 @@ export function planFromRecords(
       days.push({ day: d, ranges: t?.ranges ?? [], size: t?.size ?? 0, status: "planned" });
       pos = t?.next ?? null;
     }
+  }
+
+  // Study days of this week before the run began show the portions leading up to it,
+  // at the same amount, so the week reads on (Sunday page 1, Monday page 2, ...).
+  const runStart = recs[0]?.day ?? day;
+  const firstFrom = recs[0]?.from ?? start;
+  if (course && firstFrom != null) {
+    let pos: number | null = prevOnCourse(course, firstFrom);
+    for (let d = addDays(runStart, -1); d >= wk && pos !== null; d = addDays(d, -1)) {
+      if (!study(d) || days.some((p) => p.day === d)) continue;
+      const amt = amountOn(d);
+      if (amt <= 0) continue;
+      const t = takeBack(course, pos, manual?.ayahs ? { ayahs: Math.round(amt) } : { pages: amt });
+      days.push({ day: d, ranges: t.ranges, size: t.size, status: "planned" });
+      pos = prevOnCourse(course, t.first);
+    }
+    days.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
   }
 
   const sum = (list: PlanDay[], status: PlanDay["status"]) =>
