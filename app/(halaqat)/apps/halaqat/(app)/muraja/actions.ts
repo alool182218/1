@@ -3,7 +3,8 @@
 import { refresh } from "next/cache";
 import { getStaff } from "../../_lib/auth";
 import { isIsoDate, today } from "../../_lib/dates";
-import { readRange } from "../../_lib/plan-form";
+import { readDailyPlan, readRange } from "../../_lib/plan-form";
+import { TOTAL_AYAHS, toIndex } from "../../_lib/quran";
 import { PARTS } from "../../_lib/review";
 import type { FormState } from "../../_lib/types";
 
@@ -63,5 +64,54 @@ export async function deleteReview(id: number) {
   if (!Number.isInteger(id)) return;
   const { supabase } = await getStaff();
   await supabase.from("hq_reviews").delete().eq("id", id);
+  refresh();
+}
+
+/**
+ * Set a manual review plan: a fixed portion (optional), the moving review's start
+ * (optional; it goes round from there), and the daily amount and days.
+ */
+export async function saveReviewPlan(studentId: number, _prev: FormState, fd: FormData): Promise<FormState> {
+  if (!Number.isInteger(studentId)) return { error: "بيانات غير صالحة." };
+
+  const fixed = readRange(fd, "fixed", "الثابت");
+  if (typeof fixed === "string") return { error: fixed };
+
+  const surah = Number(fd.get("move_surah"));
+  const ayahText = String(fd.get("move_ayah") ?? "").trim();
+  const start = surah >= 1 && surah <= 114 ? toIndex(surah, ayahText ? Number(ayahText) : NaN) : null;
+  if (surah && !start) return { error: "اكتب رقم آية بداية المتحرك (موجودة في السورة)." };
+  if (!fixed && !start) return { error: "حدّد الثابت أو بداية المتحرك على الأقل." };
+
+  const daily = readDailyPlan(fd, !!start);
+  if (typeof daily === "string") return { error: daily };
+
+  const { supabase } = await getStaff();
+  const { error } = await supabase.from("hq_review_plans").upsert(
+    {
+      student_id: studentId,
+      fixed_from: fixed?.from ?? null,
+      fixed_to: fixed?.to ?? null,
+      move_from: start,
+      move_to: start ? TOTAL_AYAHS : null,
+      move_start: start,
+      weekly_pages: null,
+      monthly_pages: null,
+      ...daily,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "student_id" }
+  );
+  if (error) return { error: "لم تُحفظ الخطة. تأكد من صلاحيتك على هذا الطالب." };
+
+  refresh();
+  return { ok: "تم حفظ الخطة." };
+}
+
+/** Back to the automatic review plan (built from the recordings). */
+export async function deleteReviewPlan(studentId: number) {
+  if (!Number.isInteger(studentId)) return;
+  const { supabase } = await getStaff();
+  await supabase.from("hq_review_plans").delete().eq("student_id", studentId);
   refresh();
 }

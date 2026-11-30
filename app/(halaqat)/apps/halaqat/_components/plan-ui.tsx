@@ -472,3 +472,110 @@ export function PlanTables({
     </div>
   );
 }
+
+const WEEKDAY_NAMES = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+
+/** What a manual plan's daily amount fields start with. */
+export type DailyPlanValue = { ayahs: number | null; daily: number; days: number[]; perDay: (number | null)[] | null };
+
+/**
+ * The daily amount of a manual plan: unit (page / ayah), then either one amount on
+ * chosen weekdays ("على مدار الأسبوع") or an amount per weekday ("حسب اليوم").
+ * Submits unit, schedule, amount, days, amount_0 .. amount_6.
+ */
+export function DailyAmountFields({ initial, amountLabel = "المقدار اليومي" }: { initial?: DailyPlanValue | null; amountLabel?: string }) {
+  const [unit, setUnit] = useState<RangeMode>(initial?.ayahs ? "ayah" : "page");
+  const [schedule, setSchedule] = useState<"week" | "day">(initial?.perDay ? "day" : "week");
+  const [days, setDays] = useState<number[]>(initial?.days ?? [0, 1, 2, 3, 4]);
+  const unitWord = unit === "page" ? "صفحات" : "آيات";
+  const numberProps = {
+    type: "number",
+    inputMode: "decimal" as const,
+    min: unit === "page" ? 0.5 : 1,
+    step: unit === "page" ? 0.5 : 1,
+  };
+
+  return (
+    <div className="space-y-3">
+      <input type="hidden" name="unit" value={unit} />
+      <input type="hidden" name="schedule" value={schedule} />
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-xs font-bold text-muted">المقدار بـ</span>
+        <ModeToggle mode={unit} onChange={setUnit} />
+        <span className="text-xs font-bold text-muted">التوزيع</span>
+        <div role="radiogroup" aria-label="التوزيع" className="inline-flex rounded-md border border-line bg-surface p-0.5 text-xs">
+          {(
+            [
+              ["week", "على مدار الأسبوع"],
+              ["day", "حسب اليوم"],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={schedule === k}
+              onClick={() => setSchedule(k)}
+              className={`h-7 rounded px-3 transition-colors ${schedule === k ? "bg-primary text-white" : "text-muted hover:text-ink"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {schedule === "day" ? (
+        <div>
+          <span className="mb-1 block text-xs text-muted">مقدار كل يوم ({unitWord}). اترك اليوم فارغاً إن لم يكن فيه شيء.</span>
+          <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
+            {WEEKDAY_NAMES.map((label, d) => (
+              <Field key={d} label={label}>
+                <input
+                  name={`amount_${d}`}
+                  {...numberProps}
+                  defaultValue={initial?.perDay?.[d] ?? ""}
+                  className={`${inputCls} px-1 text-center`}
+                />
+              </Field>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <Field label={`${amountLabel} (${unitWord})`}>
+            <input
+              name="amount"
+              {...numberProps}
+              defaultValue={initial && !initial.perDay ? (initial.ayahs ?? initial.daily) : ""}
+              className={`${inputCls} w-28 px-2 text-center`}
+            />
+          </Field>
+          <span className="block text-xs font-bold text-muted">الأيام</span>
+          <div className="flex flex-wrap gap-1">
+            {WEEKDAY_NAMES.map((label, d) => {
+              const on = days.includes(d);
+              return (
+                <label
+                  key={d}
+                  className={`inline-flex h-8 cursor-pointer items-center rounded-md border px-3 text-xs transition-colors ${
+                    on ? "border-transparent bg-primary text-white" : "border-line bg-surface text-muted hover:text-ink"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    name="days"
+                    value={d}
+                    checked={on}
+                    onChange={() => setDays((x) => (on ? x.filter((y) => y !== d) : [...x, d]))}
+                    className="sr-only"
+                  />
+                  {label}
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

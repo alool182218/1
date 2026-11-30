@@ -3,14 +3,23 @@
 import { useActionState, useEffect, useState } from "react";
 import { CalendarRange, Check, Pencil, Plus, X } from "lucide-react";
 import { fmtPages, type Plan, type Range } from "../../_lib/plan";
-import { ayahRangeLabel } from "../../_lib/quran";
+import { ayahRangeLabel, fromIndex } from "../../_lib/quran";
 import { PART, PARTS, type Review, type ReviewPart } from "../../_lib/review";
 import type { FormState } from "../../_lib/types";
 import { ErrorNote, btn } from "../../_components/ui";
 import { Submit } from "../../_components/submit";
 import { ConfirmSubmit } from "../../_components/confirm";
-import { AyahRange, PlanTables, rangesLabel, type RangeMode } from "../../_components/plan-ui";
-import { addReviews, deleteReview, updateReview } from "./actions";
+import {
+  AyahPoint,
+  AyahRange,
+  DailyAmountFields,
+  PlanTables,
+  rangesLabel,
+  type DailyPlanValue,
+  type PlanTrack,
+  type RangeMode,
+} from "../../_components/plan-ui";
+import { addReviews, deleteReview, deleteReviewPlan, saveReviewPlan, updateReview } from "./actions";
 
 type Row = { id: number; name: string };
 /** Built from the records: the fixed portion repeats, the moving one goes on. */
@@ -20,6 +29,8 @@ export type StudentPlan = {
   fixedPlan: Plan | null;
   moving: Plan | null;
   modes: Record<ReviewPart, RangeMode>;
+  /** Set when the teacher made a manual review plan for this student. */
+  manual: { fixed: Range | null; start: number | null; value: DailyPlanValue } | null;
   /** The teacher's achieved / not achieved marks, by day. */
   marks: Record<ReviewPart, Record<string, boolean>>;
 };
@@ -110,7 +121,7 @@ export function ReviewBoard({
                 </div>
                 {!isOpen && (
                   <div className="flex shrink-0 gap-1.5">
-                    {planView.on && (sp?.moving || sp?.fixedPlan) && (planView.week || planView.month) && (
+                    {planView.on && (planView.week || planView.month) && (
                       <button
                         type="button"
                         onClick={() => setPanel({ id: st.id, mode: "plan" })}
@@ -177,25 +188,8 @@ export function ReviewBoard({
                   onClose={close}
                 />
               )}
-              {isOpen === "plan" && (sp?.moving || sp?.fixedPlan) && (
-                <div className="mt-3 space-y-2 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
-                  <p className="text-xs font-bold">خطة المراجعة</p>
-                  <PlanTables
-                    tracks={[
-                      ...(sp.fixedPlan
-                        ? [{ label: "ثابت", plan: sp.fixedPlan, mark: { studentId: st.id, track: "fixed" as const, marks: sp.marks.fixed } }]
-                        : []),
-                      ...(sp.moving
-                        ? [{ label: "متحرك", plan: sp.moving, mark: { studentId: st.id, track: "moving" as const, marks: sp.marks.moving } }]
-                        : []),
-                    ]}
-                    today={day}
-                    show={planView}
-                  />
-                  <button type="button" onClick={close} className={btn.ghost}>
-                    إغلاق
-                  </button>
-                </div>
+              {isOpen === "plan" && (
+                <ReviewPlanPanel studentId={st.id} sp={sp} day={day} show={planView} onClose={close} />
               )}
             </li>
           );
@@ -300,5 +294,116 @@ function EditReviewForm({ review, onClose }: { review: Review; onClose: () => vo
         </button>
       </div>
     </form>
+  );
+}
+
+/** The review plan view: automatic (from the recordings) or manual (set by the teacher). */
+function ReviewPlanPanel({
+  studentId,
+  sp,
+  day,
+  show,
+  onClose,
+}: {
+  studentId: number;
+  sp?: StudentPlan;
+  day: string;
+  show: { week: boolean; month: boolean };
+  onClose: () => void;
+}) {
+  const m = sp?.manual;
+  const [kind, setKind] = useState<"auto" | "manual">(m ? "manual" : "auto");
+  const [state, formAction] = useActionState(saveReviewPlan.bind(null, studentId), undefined);
+  const start = m?.start ? fromIndex(m.start) : null;
+  const [moveSurah, setMoveSurah] = useState(start?.surah ?? 0);
+  const [moveAyah, setMoveAyah] = useState(start ? String(start.ayah) : "");
+
+  const tracks: PlanTrack[] = sp
+    ? [
+        ...(sp.fixedPlan
+          ? [{ label: "ثابت", plan: sp.fixedPlan, mark: { studentId, track: "fixed" as const, marks: sp.marks.fixed } }]
+          : []),
+        ...(sp.moving
+          ? [{ label: "متحرك", plan: sp.moving, mark: { studentId, track: "moving" as const, marks: sp.marks.moving } }]
+          : []),
+      ]
+    : [];
+  // Tables show the plan of the kind in use: manual if one is set, else automatic.
+  const showTables = tracks.length > 0 && (kind === "manual" ? !!m : !m);
+
+  return (
+    <div className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-xs font-bold">خطة المراجعة</p>
+        <div role="radiogroup" aria-label="نوع الخطة" className="mr-auto inline-flex rounded-md border border-line bg-surface p-0.5 text-xs">
+          {(
+            [
+              ["auto", "تلقائية"],
+              ["manual", "يدوية"],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={kind === k}
+              onClick={() => setKind(k)}
+              className={`h-7 rounded px-3 transition-colors ${kind === k ? "bg-primary text-white" : "text-muted hover:text-ink"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {kind === "auto" ? (
+        m ? (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+            <span>الطالب على خطة يدوية. التلقائية تُبنى من آخر تسجيل بنفس مقداره.</span>
+            <form action={deleteReviewPlan.bind(null, studentId)}>
+              <Submit className={btn.secondary}>رجوع للتلقائية</Submit>
+            </form>
+          </div>
+        ) : tracks.length === 0 ? (
+          <p className="text-xs text-muted">سجّل أول مراجعة وتُبنى الخطة تلقائياً، أو اختر «يدوية» وحدد الخطة.</p>
+        ) : null
+      ) : (
+        <form action={formAction} className="space-y-4 rounded-md border border-line bg-surface p-3">
+          <fieldset className="space-y-2">
+            <legend className="text-xs font-bold">
+              المراجعة الثابتة <span className="font-normal text-muted">- نفس المقطع كل يوم، اتركه فارغاً إن لم يوجد</span>
+            </legend>
+            <AyahRange prefix="fixed" initial={m?.fixed ?? null} />
+          </fieldset>
+
+          <fieldset className="space-y-2">
+            <legend className="text-xs font-bold">
+              المراجعة المتحركة <span className="font-normal text-muted">- تبدأ من هنا وتدور إلى الناس ثم ترجع</span>
+            </legend>
+            <div className="sm:w-1/2">
+              <AyahPoint
+                label="يبدأ من"
+                surah={moveSurah}
+                ayah={moveAyah}
+                names={{ surah: "move_surah", ayah: "move_ayah" }}
+                onSurah={setMoveSurah}
+                onAyah={setMoveAyah}
+              />
+            </div>
+            <DailyAmountFields initial={m?.value} amountLabel="مقدار المتحرك اليومي" />
+          </fieldset>
+
+          {state?.error && <ErrorNote>{state.error}</ErrorNote>}
+          {state?.ok && <p className="text-xs text-present">{state.ok}</p>}
+          <Submit className={btn.primary}>{m ? "حفظ التعديل" : "حفظ الخطة"}</Submit>
+        </form>
+      )}
+
+      {showTables && <PlanTables tracks={tracks} today={day} show={show} />}
+
+      <button type="button" onClick={onClose} className={btn.ghost}>
+        إغلاق
+      </button>
+    </div>
   );
 }

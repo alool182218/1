@@ -5,7 +5,7 @@ import { BookMarked, Users } from "lucide-react";
 import { getStaff } from "../../_lib/auth";
 import { BASE } from "../../_lib/supabase";
 import { addDays, formatDay, formatHijri, isIsoDate, today } from "../../_lib/dates";
-import { nextOnCourse, planFromRecords, type Rec } from "../../_lib/plan";
+import { measure, nextOnCourse, planFromRecords, type Rec } from "../../_lib/plan";
 import { TOTAL_AYAHS, toIndex } from "../../_lib/quran";
 import type { Review, ReviewPart } from "../../_lib/review";
 import type { RangeMode } from "../../_components/plan-ui";
@@ -19,7 +19,26 @@ export const metadata: Metadata = { title: "المراجعة" };
 type Search = { h?: string; d?: string };
 const PATH = `${BASE}/muraja`;
 
-type ReviewRow = { student_id: number; day: string; part: ReviewPart; from_ayah: number; to_ayah: number; entry: RangeMode };
+type ReviewRow = {
+  student_id: number;
+  day: string;
+  part: ReviewPart;
+  from_ayah: number;
+  to_ayah: number;
+  entry: RangeMode;
+  recorded_at: string;
+};
+type ManualRow = {
+  student_id: number;
+  fixed_from: number | null;
+  fixed_to: number | null;
+  move_start: number | null;
+  daily_pages: number;
+  daily_ayahs: number | null;
+  study_days: number[];
+  day_amounts: (number | null)[] | null;
+  updated_at: string;
+};
 type HifzRow = { student_id: number; surah: number; from_ayah: number; to_ayah: number };
 
 async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
@@ -58,7 +77,7 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
     .order("full_name");
   const ids = (students ?? []).map((s) => s.id);
 
-  const [{ data: records }, { data: history }, { data: hifz }] = await Promise.all([
+  const [{ data: records }, { data: history }, { data: hifz }, { data: manualRows }] = await Promise.all([
     supabase
       .from("hq_reviews")
       .select("id, student_id, day, part, from_ayah, to_ayah, entry")
@@ -69,7 +88,7 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
     ids.length
       ? supabase
           .from("hq_reviews")
-          .select("student_id, day, part, from_ayah, to_ayah, entry")
+          .select("student_id, day, part, from_ayah, to_ayah, entry, recorded_at")
           .in("student_id", ids)
           .lte("day", day)
           .order("day", { ascending: false })
@@ -87,7 +106,15 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
           .limit(5000)
           .returns<HifzRow[]>()
       : Promise.resolve({ data: [] as HifzRow[] }),
+    ids.length
+      ? supabase
+          .from("hq_review_plans")
+          .select("student_id, fixed_from, fixed_to, move_start, daily_pages, daily_ayahs, study_days, day_amounts, updated_at")
+          .in("student_id", ids)
+          .returns<ManualRow[]>()
+      : Promise.resolve({ data: [] as ManualRow[] }),
   ]);
+  const manualBy = new Map((manualRows ?? []).map((m) => [m.student_id, m]));
 
   // Oldest first, per student and part.
   const recs = new Map<string, Rec[]>();
@@ -160,7 +187,51 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
     const lastMoving = moving[moving.length - 1];
     // Fixed review repeats the last fixed portion recorded before the day.
     const lastFixed = [...fixed].reverse().find((r) => r.day < day) ?? fixed[fixed.length - 1];
+    const m = manualBy.get(id);
+    if (m && settings.review_plan) {
+      // Manual: the teacher's fixed portion, and the moving review round from its start.
+      const perDay = m.day_amounts?.map((n) => (n == null ? null : Number(n))) ?? null;
+      const days = perDay ? perDay.flatMap((n, d) => (n ? [d] : [])) : m.study_days;
+      const since = m.updated_at.slice(0, 10);
+      const fixedRange = m.fixed_from != null && m.fixed_to != null ? { from: m.fixed_from, to: m.fixed_to } : null;
+      const movingCourse =
+        m.move_start != null
+          ? ({ kind: "cycle", from: m.move_start, to: Math.max(hifzEnd.get(id) ?? 0, TOTAL_AYAHS) } as const)
+          : null;
+      // Moves on from the last moving review recorded after the plan was set.
+      const lastRow = (history ?? []).find((r) => r.student_id === id && r.part === "moving");
+      const moved = lastRow && Date.parse(lastRow.recorded_at) > Date.parse(m.updated_at);
+      const moveFrom = movingCourse ? (moved ? nextOnCourse(movingCourse, lastRow.to_ayah) : m.move_start) : null;
+      plans[id] = {
+        modes: { fixed: modes.get(`${id}-fixed`) ?? "ayah", moving: modes.get(`${id}-moving`) ?? "ayah" },
+        marks: { fixed: marksOf(id, "fixed"), moving: marksOf(id, "moving") },
+        fixed: fixedRange,
+        fixedPlan: fixedRange
+          ? planFromRecords({ kind: "cycle", ...fixedRange }, fixedRange.from, day, fixed, {
+              daily: measure(fixedRange.from, fixedRange.to),
+              since,
+              days,
+            })
+          : null,
+        moving: movingCourse
+          ? planFromRecords(movingCourse, moveFrom, day, moving, {
+              daily: Number(m.daily_pages),
+              ayahs: m.daily_ayahs,
+              days,
+              perDay,
+              since,
+            })
+          : null,
+        manual: {
+          fixed: fixedRange,
+          start: m.move_start,
+          value: { ayahs: m.daily_ayahs, daily: Number(m.daily_pages), days: m.study_days, perDay },
+        },
+      };
+      continue;
+    }
     plans[id] = {
+      manual: null,
       modes: { fixed: modes.get(`${id}-fixed`) ?? "ayah", moving: modes.get(`${id}-moving`) ?? "ayah" },
       marks: { fixed: marksOf(id, "fixed"), moving: marksOf(id, "moving") },
       fixed: settings.review_plan && lastFixed ? { from: lastFixed.from, to: lastFixed.to } : null,
