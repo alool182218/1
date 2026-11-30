@@ -75,6 +75,7 @@ export function RecitationBoard({
   canEdit = true,
   planView = { week: true, month: true },
   planOn = false,
+  marks = {},
 }: {
   kind: RecitationKind;
   halaqaId: number;
@@ -92,6 +93,8 @@ export function RecitationBoard({
   planView?: { week: boolean; month: boolean };
   /** The plan feature is on: every student gets the plan button (to set a manual plan too). */
   planOn?: boolean;
+  /** The teacher's achieved / not achieved marks: student → day → achieved. */
+  marks?: Record<number, Record<string, boolean>>;
 }) {
   const [open, setOpen] = useState<{ id: number; mode: "record" | "plan" | "edit"; rec?: number } | null>(null);
   const byId = new Map(surahs.map((s) => [s.id, s]));
@@ -227,6 +230,7 @@ export function RecitationBoard({
               )}
               {isOpen === "plan" && (
                 <HifzPlanPanel
+                  marks={marks[st.id] ?? {}}
                   studentId={st.id}
                   sp={sp}
                   surahs={surahs}
@@ -469,6 +473,7 @@ function HifzPlanPanel({
   surahs,
   day,
   show,
+  marks,
   onClose,
 }: {
   studentId: number;
@@ -476,6 +481,7 @@ function HifzPlanPanel({
   surahs: Surah[];
   day: string;
   show: { week: boolean; month: boolean };
+  marks: Record<string, boolean>;
   onClose: () => void;
 }) {
   const [kind, setKind] = useState<"auto" | "manual">(sp?.manual ? "manual" : "auto");
@@ -657,7 +663,7 @@ function HifzPlanPanel({
         </form>
       )}
 
-      {sp && (kind === "manual" ? !!m : !m) && <PlanTables tracks={[{ plan: sp.schedule }]} today={day} show={show} />}
+      {sp && (kind === "manual" ? !!m : !m) && <PlanTables tracks={[{ plan: sp.schedule, mark: { studentId, track: "hifz", marks } }]} today={day} show={show} />}
 
       <button type="button" onClick={onClose} className={btn.ghost}>
         إغلاق

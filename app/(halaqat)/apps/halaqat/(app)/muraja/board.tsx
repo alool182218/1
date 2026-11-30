@@ -20,6 +20,8 @@ export type StudentPlan = {
   fixedPlan: Plan | null;
   moving: Plan | null;
   modes: Record<ReviewPart, RangeMode>;
+  /** The teacher's achieved / not achieved marks, by day. */
+  marks: Record<ReviewPart, Record<string, boolean>>;
 };
 type Panel = { id: number; mode: "record" | "plan" | "edit"; rec?: number } | null;
 type Portion = { fixed: Range | null; moving: { ranges: Range[]; size: number } | null };
@@ -180,8 +182,12 @@ export function ReviewBoard({
                   <p className="text-xs font-bold">خطة المراجعة</p>
                   <PlanTables
                     tracks={[
-                      ...(sp.fixedPlan ? [{ label: "ثابت", plan: sp.fixedPlan }] : []),
-                      ...(sp.moving ? [{ label: "متحرك", plan: sp.moving }] : []),
+                      ...(sp.fixedPlan
+                        ? [{ label: "ثابت", plan: sp.fixedPlan, mark: { studentId: st.id, track: "fixed" as const, marks: sp.marks.fixed } }]
+                        : []),
+                      ...(sp.moving
+                        ? [{ label: "متحرك", plan: sp.moving, mark: { studentId: st.id, track: "moving" as const, marks: sp.marks.moving } }]
+                        : []),
                     ]}
                     today={day}
                     show={planView}

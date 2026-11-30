@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useOptimistic, useState, useTransition } from "react";
+import { setDayMark, type MarkTrack } from "../(app)/marks-actions";
 import { addDays, formatShort, formatWeekday } from "../_lib/dates";
 import { fmtPages, measure, type Plan, type PlanDay, type PlanWeek, type Range } from "../_lib/plan";
 import { SURAHS, TOTAL_PAGES, ayahRangeLabel, fromIndex, pageFirst, pageLast, pageOf, toIndex } from "../_lib/quran";
@@ -281,21 +282,63 @@ const pagedRange = (from: number, to: number) => (from === to ? point(from) : `$
 const span = (ranges: Range[]) => (ranges.length ? pagedRange(ranges[0].from, ranges[ranges.length - 1].to) : "");
 
 /** One plan shown in the tables, e.g. the fixed and the moving review side by side. */
-export type PlanTrack = { label?: string; plan: Plan };
+/** One plan shown in the tables; with `mark`, each past day can be marked achieved or not. */
+export type PlanTrack = {
+  label?: string;
+  plan: Plan;
+  mark?: { studentId: number; track: MarkTrack; marks: Record<string, boolean> };
+};
 
-function DayLine({ label, day }: { label?: string; day?: PlanDay }) {
+/** "أنجز" / "لم ينجز", chosen by the teacher; pressing the chosen one again clears it. */
+function MarkButtons({ value, onChange }: { value: boolean | undefined; onChange: (v: boolean | null) => void }) {
+  const [shown, setShown] = useOptimistic(value);
+  const [, start] = useTransition();
+  const pick = (v: boolean) =>
+    start(async () => {
+      const next = shown === v ? null : v;
+      setShown(next ?? undefined);
+      onChange(next);
+    });
   return (
-    <div className="flex items-start gap-2">
+    <span className="inline-flex shrink-0 gap-1">
+      {(
+        [
+          [true, "أنجز", "bg-present text-white", "hover:text-present"],
+          [false, "لم ينجز", "bg-absent text-white", "hover:text-absent"],
+        ] as const
+      ).map(([v, label, on, hover]) => (
+        <button
+          key={label}
+          type="button"
+          aria-pressed={shown === v}
+          onClick={() => pick(v)}
+          className={`h-6 rounded border px-1.5 text-[11px] transition-colors ${
+            shown === v ? `${on} border-transparent` : `border-line bg-surface text-muted ${hover}`
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+function DayLine({
+  label,
+  day,
+  mark,
+}: {
+  label?: string;
+  day?: PlanDay;
+  /** Past and today's days: the teacher's mark and how to change it. */
+  mark?: { value: boolean | undefined; onChange: (v: boolean | null) => void };
+}) {
+  return (
+    <div className="flex items-center gap-2">
       {label && <span className="w-10 shrink-0 text-muted">{label}</span>}
-      <span className={`flex-1 ${day?.status === "done" ? "text-present" : ""}`}>
-        {!day ? "-" : day.status === "missed" ? <span className="text-absent">لم ينجز</span> : span(day.ranges) || "-"}
-      </span>
-      {day && day.size > 0 && (
-        <span className={`shrink-0 tabular-nums ${day.status === "done" ? "text-present" : "text-muted"}`}>
-          {day.status === "done" && "أنجز "}
-          {fmtPages(day.size)}
-        </span>
-      )}
+      <span className="flex-1">{!day || day.status === "missed" ? "-" : span(day.ranges) || "-"}</span>
+      {day && day.size > 0 && <span className="shrink-0 tabular-nums text-muted">{fmtPages(day.size)}</span>}
+      {mark && <MarkButtons value={mark.value} onChange={mark.onChange} />}
     </div>
   );
 }
@@ -310,7 +353,7 @@ function WeekLine({ label, week }: { label?: string; week?: PlanWeek }) {
           "-"
         ) : (
           <>
-            {week.done > 0 && <span className="text-present">أنجز {fmtPages(week.done)}</span>}
+            {week.done > 0 && <span className="text-present">سُجّل {fmtPages(week.done)}</span>}
             {week.done > 0 && week.planned > 0 && " + "}
             {week.planned > 0 && fmtPages(week.planned)}
           </>
@@ -396,7 +439,19 @@ export function PlanTables({
                 </span>
                 <div className="min-w-0 flex-1 space-y-0.5">
                   {tracks.map((t, i) => (
-                    <DayLine key={i} label={t.label} day={t.plan.days.find((x) => x.day === d)} />
+                    <DayLine
+                      key={i}
+                      label={t.label}
+                      day={t.plan.days.find((x) => x.day === d)}
+                      mark={
+                        t.mark && d <= today
+                          ? {
+                              value: t.mark.marks[d],
+                              onChange: (v) => setDayMark(t.mark!.studentId, d, t.mark!.track, v),
+                            }
+                          : undefined
+                      }
+                    />
                   ))}
                 </div>
               </li>

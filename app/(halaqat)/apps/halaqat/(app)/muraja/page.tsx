@@ -128,6 +128,29 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
     can("teacher_delete_records"),
     can("teacher_edit_records"),
   ]);
+
+  // The teacher's achieved / not achieved marks for the plan's weeks.
+  const marks: Record<number, Record<string, boolean>> = {};
+  if (ids.length) {
+    const { data: markRows } = await supabase
+      .from("hq_day_marks")
+      .select("student_id, day, track, achieved")
+      .in("student_id", ids)
+      .gte("day", addDays(day, -45))
+      .lte("day", day)
+      .returns<{ student_id: number; day: string; track: string; achieved: boolean }[]>();
+    for (const r of markRows ?? []) {
+      if (r.track === "fixed" || r.track === "moving") ((marks[r.student_id] ??= {})[`${r.track}:${r.day}`] = r.achieved);
+    }
+  }
+
+  const marksOf = (id: number, track: "fixed" | "moving") =>
+    Object.fromEntries(
+      Object.entries(marks[id] ?? {})
+        .filter(([k]) => k.startsWith(`${track}:`))
+        .map(([k, v]) => [k.slice(track.length + 1), v])
+    );
+
   const plans: Record<number, StudentPlan> = {};
   for (const id of ids) {
     const fixed = recs.get(`${id}-fixed`) ?? [];
@@ -139,6 +162,7 @@ async function Reviews({ searchParams }: { searchParams: Promise<Search> }) {
     const lastFixed = [...fixed].reverse().find((r) => r.day < day) ?? fixed[fixed.length - 1];
     plans[id] = {
       modes: { fixed: modes.get(`${id}-fixed`) ?? "ayah", moving: modes.get(`${id}-moving`) ?? "ayah" },
+      marks: { fixed: marksOf(id, "fixed"), moving: marksOf(id, "moving") },
       fixed: settings.review_plan && lastFixed ? { from: lastFixed.from, to: lastFixed.to } : null,
       // The fixed portion repeats: a loop over exactly that portion.
       fixedPlan:

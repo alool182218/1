@@ -95,6 +95,22 @@ async function Recitations({ kind, searchParams }: { kind: RecitationKind; searc
   const built = kind === "hifz" && ids.length ? await hifzPlans(supabase, ids, day) : { plans: {}, modes: {} };
   // With the plan turned off, no portion or plan is shown (the entry mode still applies).
   const plans = settings.hifz_plan ? built.plans : {};
+
+  // The teacher's achieved / not achieved marks for the plan's weeks.
+  const marks: Record<number, Record<string, boolean>> = {};
+  if (ids.length) {
+    const { data: markRows } = await supabase
+      .from("hq_day_marks")
+      .select("student_id, day, track, achieved")
+      .in("student_id", ids)
+      .gte("day", addDays(day, -45))
+      .lte("day", day)
+      .returns<{ student_id: number; day: string; track: string; achieved: boolean }[]>();
+    for (const r of markRows ?? []) {
+      if (r.track === "hifz") (marks[r.student_id] ??= {})[r.day] = r.achieved;
+    }
+  }
+
   const modes = built.modes;
 
   return (
@@ -135,6 +151,7 @@ async function Recitations({ kind, searchParams }: { kind: RecitationKind; searc
           canEdit={canEdit}
           planView={{ week: settings.hifz_week, month: settings.hifz_month }}
           planOn={kind === "hifz" && settings.hifz_plan}
+          marks={marks}
         />
       )}
     </>
