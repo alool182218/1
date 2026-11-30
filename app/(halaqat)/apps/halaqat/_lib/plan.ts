@@ -193,6 +193,23 @@ function groupByDay(recs: Rec[]) {
  * `course` from `start`. Past days show what was recorded.
  * `recs` are this student's records up to and including `day`, oldest first.
  */
+/**
+ * The student's current run: the latest records that follow on from each other along
+ * the course. A jump elsewhere (e.g. البقرة 5, then النور 11) starts a new run, and
+ * records before it are not part of the plan.
+ */
+export function currentRun(course: Course | null, recs: Rec[]) {
+  if (!course || recs.length < 2) return recs;
+  const follows = (prev: Rec, next: Rec) =>
+    // straight on, overlapping / repeating part of it, or anywhere in the same surah
+    next.from === nextOnCourse(course, prev.to) ||
+    (next.from >= prev.from && next.from <= prev.to + 1) ||
+    fromIndex(next.from).surah === fromIndex(prev.to).surah;
+  let i = recs.length - 1;
+  while (i > 0 && follows(recs[i - 1], recs[i])) i--;
+  return recs.slice(i);
+}
+
 export function planFromRecords(
   course: Course | null,
   start: number | null,
@@ -208,6 +225,7 @@ export function planFromRecords(
     perDay?: (number | null)[] | null;
   }
 ): Plan | null {
+  recs = currentRun(course, recs);
   if (recs.length === 0 && !manual) return null;
   const lastDay = recs[recs.length - 1]?.day;
   const daily = manual?.daily ?? recs.filter((r) => r.day === lastDay).reduce((s, r) => s + measure(r.from, r.to), 0);
