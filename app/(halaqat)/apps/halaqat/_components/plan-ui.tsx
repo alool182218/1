@@ -497,14 +497,49 @@ export type DayRangeValue = { from: number; to: number; entry: RangeMode };
  * own page / ayah choice. A day left empty has no study.
  */
 export function DayRangeFields({ initial, hint }: { initial?: (DayRangeValue | null)[] | null; hint: string }) {
+  // One day open at a time; the other days stay in the form (hidden) so all are saved.
+  const [open, setOpen] = useState(() => Math.max(0, initial?.findIndex((r) => r) ?? 0));
+  // Days with a portion filled in, marked on their button.
+  const [filled, setFilled] = useState<boolean[]>(() => WEEKDAY_NAMES.map((_, d) => !!initial?.[d]));
+  const check = (d: number, el: HTMLElement) =>
+    setTimeout(() => {
+      const has = [...el.querySelectorAll("input")].some((i) => !i.name.endsWith("_entry") && i.type !== "button" && i.value.trim() !== "");
+      setFilled((f) => (f[d] === has ? f : f.map((v, i) => (i === d ? has : v))));
+    });
+
   return (
     <div className="space-y-2">
       <span className="block text-xs text-muted">{hint}</span>
+      <div role="tablist" aria-label="أيام الأسبوع" className="flex flex-wrap gap-1">
+        {WEEKDAY_NAMES.map((label, d) => (
+          <button
+            key={d}
+            type="button"
+            role="tab"
+            aria-selected={open === d}
+            onClick={() => setOpen(d)}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs transition-colors ${
+              open === d ? "border-transparent bg-primary text-white" : "border-line bg-surface text-muted hover:text-ink"
+            }`}
+          >
+            {label}
+            {filled[d] && (
+              <span aria-label="فيه خطة" className={`size-1.5 rounded-full ${open === d ? "bg-white" : "bg-present"}`} />
+            )}
+          </button>
+        ))}
+      </div>
       {WEEKDAY_NAMES.map((label, d) => {
         const r = initial?.[d] ?? null;
         return (
-          <fieldset key={d} className="space-y-1 rounded-md border border-line p-2">
-            <legend className="px-1 text-xs font-bold">{label}</legend>
+          <fieldset
+            key={d}
+            hidden={open !== d}
+            onInput={(e) => check(d, e.currentTarget)}
+            onClick={(e) => check(d, e.currentTarget)}
+            className="space-y-1 rounded-md border border-line p-2"
+          >
+            <legend className="px-1 text-xs font-bold">خطة {label}</legend>
             <AyahRange prefix={`day${d}`} initial={r} initialMode={r?.entry ?? "ayah"} />
           </fieldset>
         );
