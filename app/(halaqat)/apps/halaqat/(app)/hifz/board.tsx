@@ -10,7 +10,7 @@ import { SurahPicker } from "../../_components/surah-picker";
 import { fmtPages, type Plan, type Range } from "../../_lib/plan";
 import { ayahRangeLabel, fromIndex, pageFirst, pageLast, pageOf, toIndex } from "../../_lib/quran";
 import type { FormState } from "../../_lib/types";
-import { ModeToggle, PlanTables, pagesToRange, rangesLabel, type RangeMode } from "../../_components/plan-ui";
+import { DayRangeFields, ModeToggle, PlanTables, pagesToRange, rangesLabel, type DayRangeValue, type RangeMode } from "../../_components/plan-ui";
 import { addRecitation, deleteHifzPlan, deleteRecitation, saveHifzPlan, updateRecitation } from "./actions";
 
 type Row = { id: number; name: string };
@@ -28,6 +28,7 @@ export type HifzStudentPlan = {
     ayahs: number | null;
     days: number[];
     perDay: (number | null)[] | null;
+    dayRanges: (DayRangeValue | null)[] | null;
   } | null;
 };
 type Prefill = { surah: number; from: string; to: string };
@@ -494,7 +495,7 @@ function HifzPlanPanel({
   const [startAyah, setStartAyah] = useState(start ? String(start.ayah) : "");
   const [unit, setUnit] = useState<"page" | "ayah">(m?.ayahs ? "ayah" : "page");
   const [days, setDays] = useState<number[]>(m?.days ?? [0, 1, 2, 3, 4]);
-  const [schedule, setSchedule] = useState<"week" | "day">(m?.perDay ? "day" : "week");
+  const [schedule, setSchedule] = useState<"week" | "day">(m?.perDay || m?.dayRanges ? "day" : "week");
 
   return (
     <div className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
@@ -543,10 +544,10 @@ function HifzPlanPanel({
         <form action={formAction} className="space-y-3 rounded-md border border-line bg-surface p-3">
           <input type="hidden" name="direction" value={direction} />
           <div className="grid gap-3 sm:grid-cols-[1fr_6rem_auto] sm:items-end">
-            <Field label="يبدأ من سورة">
+            <Field label={schedule === "day" ? "يبدأ من سورة (اختياري)" : "يبدأ من سورة"}>
               <SurahPicker
                 name="start_surah"
-                required
+                required={schedule === "week"}
                 surahs={surahs}
                 value={startSurah}
                 detail={(s) => `${s.ayahs} آية`}
@@ -565,12 +566,14 @@ function HifzPlanPanel({
                 className={`${inputCls} px-2 text-center`}
               />
             </Field>
-            <Field label="المقدار بـ">
-              <div>
-                <input type="hidden" name="unit" value={unit} />
-                <ModeToggle mode={unit} onChange={setUnit} />
-              </div>
-            </Field>
+            {schedule === "week" && (
+              <Field label="المقدار بـ">
+                <div>
+                  <input type="hidden" name="unit" value={unit} />
+                  <ModeToggle mode={unit} onChange={setUnit} />
+                </div>
+              </Field>
+            )}
           </div>
 
           <input type="hidden" name="schedule" value={schedule} />
@@ -598,26 +601,10 @@ function HifzPlanPanel({
           </div>
 
           {schedule === "day" ? (
-            <div>
-              <span className="mb-1 block text-xs text-muted">
-                مقدار كل يوم ({unit === "page" ? "صفحات" : "آيات"}). اترك اليوم فارغاً إن لم يكن فيه حفظ.
-              </span>
-              <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
-                {WEEKDAYS.map((label, d) => (
-                  <Field key={d} label={label}>
-                    <input
-                      name={`amount_${d}`}
-                      type="number"
-                      inputMode="decimal"
-                      min={unit === "page" ? 0.5 : 1}
-                      step={unit === "page" ? 0.5 : 1}
-                      defaultValue={m?.perDay?.[d] ?? ""}
-                      className={`${inputCls} px-1 text-center`}
-                    />
-                  </Field>
-                ))}
-              </div>
-            </div>
+            <DayRangeFields
+              initial={m?.dayRanges}
+              hint="مقطع حفظ كل يوم من - إلى، بالصفحة أو بالآية. اترك اليوم فارغاً إن لم يكن فيه حفظ."
+            />
           ) : (
           <div className="space-y-2">
             <Field label={`المقدار اليومي (${unit === "page" ? "صفحات" : "آيات"})`}>

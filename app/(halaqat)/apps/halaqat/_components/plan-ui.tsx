@@ -482,7 +482,36 @@ export function PlanTables({
 const WEEKDAY_NAMES = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 
 /** What a manual plan's daily amount fields start with. */
-export type DailyPlanValue = { ayahs: number | null; daily: number; days: number[]; perDay: (number | null)[] | null };
+export type DailyPlanValue = {
+  ayahs: number | null;
+  daily: number;
+  days: number[];
+  perDay: (number | null)[] | null;
+  /** "By day" portions, Sunday first. */
+  dayRanges?: (DayRangeValue | null)[] | null;
+};
+export type DayRangeValue = { from: number; to: number; entry: RangeMode };
+
+/**
+ * "By day": the same from - to fields as a recording for every weekday, each with its
+ * own page / ayah choice. A day left empty has no study.
+ */
+export function DayRangeFields({ initial, hint }: { initial?: (DayRangeValue | null)[] | null; hint: string }) {
+  return (
+    <div className="space-y-2">
+      <span className="block text-xs text-muted">{hint}</span>
+      {WEEKDAY_NAMES.map((label, d) => {
+        const r = initial?.[d] ?? null;
+        return (
+          <fieldset key={d} className="space-y-1 rounded-md border border-line p-2">
+            <legend className="px-1 text-xs font-bold">{label}</legend>
+            <AyahRange prefix={`day${d}`} initial={r} initialMode={r?.entry ?? "ayah"} />
+          </fieldset>
+        );
+      })}
+    </div>
+  );
+}
 
 /**
  * The daily amount of a manual plan: unit (page / ayah), then either one amount on
@@ -491,7 +520,7 @@ export type DailyPlanValue = { ayahs: number | null; daily: number; days: number
  */
 export function DailyAmountFields({ initial, amountLabel = "المقدار اليومي" }: { initial?: DailyPlanValue | null; amountLabel?: string }) {
   const [unit, setUnit] = useState<RangeMode>(initial?.ayahs ? "ayah" : "page");
-  const [schedule, setSchedule] = useState<"week" | "day">(initial?.perDay ? "day" : "week");
+  const [schedule, setSchedule] = useState<"week" | "day">(initial?.perDay || initial?.dayRanges ? "day" : "week");
   const [days, setDays] = useState<number[]>(initial?.days ?? [0, 1, 2, 3, 4]);
   const unitWord = unit === "page" ? "صفحات" : "آيات";
   const numberProps = {
@@ -506,8 +535,12 @@ export function DailyAmountFields({ initial, amountLabel = "المقدار ال�
       <input type="hidden" name="unit" value={unit} />
       <input type="hidden" name="schedule" value={schedule} />
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-xs font-bold text-muted">المقدار بـ</span>
-        <ModeToggle mode={unit} onChange={setUnit} />
+        {schedule === "week" && (
+          <>
+            <span className="text-xs font-bold text-muted">المقدار بـ</span>
+            <ModeToggle mode={unit} onChange={setUnit} />
+          </>
+        )}
         <span className="text-xs font-bold text-muted">التوزيع</span>
         <div role="radiogroup" aria-label="التوزيع" className="inline-flex rounded-md border border-line bg-surface p-0.5 text-xs">
           {(
@@ -531,21 +564,7 @@ export function DailyAmountFields({ initial, amountLabel = "المقدار ال�
       </div>
 
       {schedule === "day" ? (
-        <div>
-          <span className="mb-1 block text-xs text-muted">مقدار كل يوم ({unitWord}). اترك اليوم فارغاً إن لم يكن فيه شيء.</span>
-          <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
-            {WEEKDAY_NAMES.map((label, d) => (
-              <Field key={d} label={label}>
-                <input
-                  name={`amount_${d}`}
-                  {...numberProps}
-                  defaultValue={initial?.perDay?.[d] ?? ""}
-                  className={`${inputCls} px-1 text-center`}
-                />
-              </Field>
-            ))}
-          </div>
-        </div>
+        <DayRangeFields initial={initial?.dayRanges} hint="مقطع كل يوم من - إلى، بالصفحة أو بالآية. اترك اليوم فارغاً إن لم يكن فيه شيء." />
       ) : (
         <div className="space-y-2">
           <Field label={`${amountLabel} (${unitWord})`}>

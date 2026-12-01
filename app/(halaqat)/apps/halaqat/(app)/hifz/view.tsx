@@ -8,7 +8,7 @@ import type { Recitation, RecitationKind, Surah } from "../../_lib/hifz";
 import { Card, Empty, ErrorNote, Loading, PageHeader, btn } from "../../_components/ui";
 import { DayPicker } from "../day-picker";
 import { RecitationBoard, type HifzStudentPlan, type LastPosition } from "./board";
-import type { RangeMode } from "../../_components/plan-ui";
+import type { DayRangeValue, RangeMode } from "../../_components/plan-ui";
 import { can, getSettings } from "../../_lib/settings";
 import { hifzDirection, nextOnCourse, planFromRecords, type Rec } from "../../_lib/plan";
 import { toIndex } from "../../_lib/quran";
@@ -175,6 +175,7 @@ type ManualRow = {
   daily_ayahs: number | null;
   study_days: number[];
   day_amounts: (number | null)[] | null;
+  day_ranges: (DayRangeValue | null)[] | null;
   updated_at: string;
 };
 
@@ -193,7 +194,7 @@ export async function hifzPlans(supabase: Awaited<ReturnType<typeof getStaff>>["
       .returns<Done[]>(),
     supabase
       .from("hq_hifz_plans")
-      .select("student_id, direction, start_ayah, daily_pages, daily_ayahs, study_days, day_amounts, updated_at")
+      .select("student_id, direction, start_ayah, daily_pages, daily_ayahs, study_days, day_amounts, day_ranges, updated_at")
       .in("student_id", ids)
       .returns<ManualRow[]>(),
   ]);
@@ -232,7 +233,7 @@ export async function hifzPlans(supabase: Awaited<ReturnType<typeof getStaff>>["
       const start = moved ? nextOnCourse(course, lastTo) : m.start_ayah;
       const daily = Number(m.daily_pages);
       const perDay = m.day_amounts?.map((n) => (n == null ? null : Number(n))) ?? null;
-      const manual = { daily, ayahs: m.daily_ayahs, days: m.study_days, perDay };
+      const manual = { daily, ayahs: m.daily_ayahs, days: m.study_days, perDay, dayRanges: m.day_ranges };
       const schedule = planFromRecords(course, start, day, list, { ...manual, since: m.updated_at.slice(0, 10) });
       if (schedule) out[id] = { schedule, direction: m.direction, manual: { direction: m.direction, start: m.start_ayah, ...manual } };
       continue;

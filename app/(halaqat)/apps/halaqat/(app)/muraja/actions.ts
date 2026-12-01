@@ -81,10 +81,14 @@ export async function saveReviewPlan(studentId: number, _prev: FormState, fd: Fo
   const ayahText = String(fd.get("move_ayah") ?? "").trim();
   const start = surah >= 1 && surah <= 114 ? toIndex(surah, ayahText ? Number(ayahText) : NaN) : null;
   if (surah && !start) return { error: "اكتب رقم آية بداية المتحرك (موجودة في السورة)." };
-  if (!fixed && !start) return { error: "حدّد الثابت أو بداية المتحرك على الأقل." };
+  const byDay = fd.get("schedule") === "day";
+  if (!fixed && !start && !byDay) return { error: "حدّد الثابت أو بداية المتحرك على الأقل." };
 
-  const daily = readDailyPlan(fd, !!start);
+  const daily = readDailyPlan(fd, !!start || byDay);
   if (typeof daily === "string") return { error: daily };
+  // By day: the moving review starts at its first day's portion unless a start is given.
+  const firstDay = daily.day_ranges?.find((r) => r);
+  const moveStart = start ?? (firstDay ? firstDay.from : null);
 
   const { supabase } = await getStaff();
   const { error } = await supabase.from("hq_review_plans").upsert(
@@ -92,9 +96,9 @@ export async function saveReviewPlan(studentId: number, _prev: FormState, fd: Fo
       student_id: studentId,
       fixed_from: fixed?.from ?? null,
       fixed_to: fixed?.to ?? null,
-      move_from: start,
-      move_to: start ? TOTAL_AYAHS : null,
-      move_start: start,
+      move_from: moveStart,
+      move_to: moveStart ? TOTAL_AYAHS : null,
+      move_start: moveStart,
       weekly_pages: null,
       monthly_pages: null,
       ...daily,

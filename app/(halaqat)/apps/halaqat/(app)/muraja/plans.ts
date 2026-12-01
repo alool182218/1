@@ -4,7 +4,7 @@ import { measure, nextOnCourse, planFromRecords, type Rec } from "../../_lib/pla
 import { TOTAL_AYAHS, toIndex } from "../../_lib/quran";
 import type { ReviewPart } from "../../_lib/review";
 import type { createClient } from "../../_lib/supabase";
-import type { RangeMode } from "../../_components/plan-ui";
+import type { DayRangeValue, RangeMode } from "../../_components/plan-ui";
 import type { StudentPlan } from "./board";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
@@ -27,6 +27,7 @@ type ManualRow = {
   daily_ayahs: number | null;
   study_days: number[];
   day_amounts: (number | null)[] | null;
+  day_ranges: (DayRangeValue | null)[] | null;
   updated_at: string;
 };
 type HifzRow = { student_id: number; surah: number; from_ayah: number; to_ayah: number };
@@ -59,7 +60,7 @@ export async function reviewPlans(supabase: Client, ids: number[], day: string, 
       .returns<HifzRow[]>(),
     supabase
       .from("hq_review_plans")
-      .select("student_id, fixed_from, fixed_to, move_start, daily_pages, daily_ayahs, study_days, day_amounts, updated_at")
+      .select("student_id, fixed_from, fixed_to, move_start, daily_pages, daily_ayahs, study_days, day_amounts, day_ranges, updated_at")
       .in("student_id", ids)
       .returns<ManualRow[]>(),
     supabase
@@ -130,7 +131,12 @@ export async function reviewPlans(supabase: Client, ids: number[], day: string, 
     if (m && planOn) {
       // Manual: the teacher's fixed portion, and the moving review round from its start.
       const perDay = m.day_amounts?.map((n) => (n == null ? null : Number(n))) ?? null;
-      const days = perDay ? perDay.flatMap((n, d) => (n ? [d] : [])) : m.study_days;
+      const dayRanges = m.day_ranges;
+      const days = dayRanges
+        ? dayRanges.flatMap((r, d) => (r ? [d] : []))
+        : perDay
+          ? perDay.flatMap((n, d) => (n ? [d] : []))
+          : m.study_days;
       const since = m.updated_at.slice(0, 10);
       const fixedRange = m.fixed_from != null && m.fixed_to != null ? { from: m.fixed_from, to: m.fixed_to } : null;
       const movingCourse =
@@ -158,13 +164,14 @@ export async function reviewPlans(supabase: Client, ids: number[], day: string, 
               ayahs: m.daily_ayahs,
               days,
               perDay,
+              dayRanges,
               since,
             })
           : null,
         manual: {
           fixed: fixedRange,
           start: m.move_start,
-          value: { ayahs: m.daily_ayahs, daily: Number(m.daily_pages), days: m.study_days, perDay },
+          value: { ayahs: m.daily_ayahs, daily: Number(m.daily_pages), days: m.study_days, perDay, dayRanges },
         },
       };
       continue;

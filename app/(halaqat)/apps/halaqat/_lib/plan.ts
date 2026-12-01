@@ -263,6 +263,8 @@ export function planFromRecords(
     days?: number[];
     /** "By day": an amount per weekday (0 = Sunday), in pages or (with `ayahs`) ayahs. */
     perDay?: (number | null)[] | null;
+    /** "By day" with a set portion per weekday (0 = Sunday); null = no study that day. */
+    dayRanges?: (Range | null)[] | null;
   }
 ): Plan | null {
   recs = currentRun(course, recs);
@@ -272,8 +274,9 @@ export function planFromRecords(
   const startedOn = [recs[0]?.day, manual?.since].filter(Boolean).sort()[0] as string;
   // A manual plan may use its own weekdays; otherwise Sunday to Thursday.
   const perDay = manual?.perDay;
+  const dayRanges = manual?.dayRanges;
   const study = (d: string) =>
-    perDay ? (perDay[weekday(d)] ?? 0) > 0 : manual?.days ? manual.days.includes(weekday(d)) : isStudyDay(d);
+    dayRanges ? !!dayRanges[weekday(d)] : perDay ? (perDay[weekday(d)] ?? 0) > 0 : manual?.days ? manual.days.includes(weekday(d)) : isStudyDay(d);
   /** This day's amount: per weekday, or the same every day. */
   const amountOn = (d: string) => (perDay ? Number(perDay[weekday(d)] ?? 0) : manual?.ayahs ?? daily);
 
@@ -292,6 +295,9 @@ export function planFromRecords(
     if (d < day || (d === day && g)) {
       if (g) days.push({ day: d, ...g, status: "done" });
       else if (study(d) && d > startedOn) days.push({ day: d, ranges: [], size: 0, status: "missed" });
+    } else if (dayRanges) {
+      const r = dayRanges[weekday(d)];
+      if (r) days.push({ day: d, ranges: [r], size: measure(r.from, r.to), status: "planned" });
     } else if (study(d)) {
       const t =
         course && pos !== null
@@ -308,7 +314,13 @@ export function planFromRecords(
   // at the same amount, so the week reads on (Sunday page 1, Monday page 2, ...).
   const runStart = recs[0]?.day ?? day;
   const firstFrom = recs[0]?.from ?? start;
-  if (course && firstFrom != null) {
+  if (dayRanges) {
+    for (let d = wk; d < runStart; d = addDays(d, 1)) {
+      const r = dayRanges[weekday(d)];
+      if (r && !days.some((p) => p.day === d)) days.push({ day: d, ranges: [r], size: measure(r.from, r.to), status: "planned" });
+    }
+    days.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  } else if (course && firstFrom != null) {
     let pos: number | null = prevOnCourse(course, firstFrom);
     for (let d = addDays(runStart, -1); d >= wk && pos !== null; d = addDays(d, -1)) {
       if (!study(d) || days.some((p) => p.day === d)) continue;
@@ -341,7 +353,7 @@ export function planFromRecords(
   return {
     daily,
     dailyAyahs: manual?.ayahs ?? undefined,
-    perDay: !!perDay,
+    perDay: !!perDay || !!dayRanges,
     days,
     week: { start: wk, done: sum(inWeek, "done"), target: sum(inWeek, "done") + sum(inWeek, "planned") },
     month: {

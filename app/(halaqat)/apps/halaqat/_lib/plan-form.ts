@@ -25,6 +25,24 @@ export function readRange(fd: FormData, prefix: string, name: string) {
   return { from, to };
 }
 
+export type DayRange = { from: number; to: number; entry: "page" | "ayah" };
+const DAY_NAMES = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+
+/**
+ * "By day" portions: a from - to range per weekday under `day0` .. `day6`, each entered
+ * by page or by ayah (`dayN_entry`). Returns 7 entries (null = no study) or an error.
+ */
+export function readDayRanges(fd: FormData): (DayRange | null)[] | string {
+  const out: (DayRange | null)[] = [];
+  for (let d = 0; d < 7; d++) {
+    const r = readRange(fd, `day${d}`, `يوم ${DAY_NAMES[d]}`);
+    if (typeof r === "string") return r;
+    out.push(r ? { ...r, entry: fd.get(`day${d}_entry`) === "page" ? "page" : "ayah" } : null);
+  }
+  if (out.every((r) => !r)) return "حدّد مقطع يوم واحد على الأقل.";
+  return out;
+}
+
 /**
  * The daily amount of a manual plan: in pages or ayahs ("unit"), either one amount on
  * chosen weekdays ("days") or an amount per weekday ("amount_0" .. "amount_6").
@@ -41,22 +59,22 @@ export function readDailyPlan(fd: FormData, required = true) {
   };
 
   if (fd.get("schedule") === "day") {
-    const dayAmounts = [0, 1, 2, 3, 4, 5, 6].map((d) => read(`amount_${d}`));
-    if (dayAmounts.some((n) => n !== null && !valid(n))) return bad;
-    const days = dayAmounts.flatMap((n, d) => (n ? [d] : []));
-    if (days.length === 0) return "اكتب المقدار ليوم واحد على الأقل.";
-    return { daily_pages: 1, daily_ayahs: unit === "ayah" ? 1 : null, study_days: days, day_amounts: dayAmounts };
+    const ranges = readDayRanges(fd);
+    if (typeof ranges === "string") return ranges;
+    const days = ranges.flatMap((r, d) => (r ? [d] : []));
+    return { daily_pages: 1, daily_ayahs: null, study_days: days, day_amounts: null, day_ranges: ranges };
   }
 
   const days = [...new Set(fd.getAll("days").map(Number))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort();
   if (days.length === 0) return "اختر يوماً واحداً على الأقل.";
   const n = read("amount");
-  if (n === null && !required) return { daily_pages: 1, daily_ayahs: null, study_days: days, day_amounts: null };
+  if (n === null && !required) return { daily_pages: 1, daily_ayahs: null, study_days: days, day_amounts: null, day_ranges: null };
   if (n === null || !valid(n)) return `اكتب المقدار اليومي: ${bad}`;
   return {
     daily_pages: unit === "page" ? n : 1,
     daily_ayahs: unit === "ayah" ? n : null,
     study_days: days,
     day_amounts: null,
+    day_ranges: null,
   };
 }

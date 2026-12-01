@@ -5,6 +5,7 @@ import { getStaff } from "../../_lib/auth";
 import { isIsoDate, today } from "../../_lib/dates";
 import { isKind, type RecitationKind } from "../../_lib/hifz";
 import { TOTAL_PAGES, fromIndex, pageFirst, pageLast, toIndex } from "../../_lib/quran";
+import { readDayRanges } from "../../_lib/plan-form";
 import type { FormState } from "../../_lib/types";
 
 const int = (fd: FormData, k: string) => {
@@ -104,10 +105,19 @@ export async function saveHifzPlan(studentId: number, _prev: FormState, fd: Form
   const direction = fd.get("direction");
   if (direction !== "forward" && direction !== "backward") return { error: "اختر اتجاه الحفظ." };
 
+  // By day, each weekday has its own portion, so a start is not needed.
+  const byDay = fd.get("schedule") === "day";
+  const dayRanges = byDay ? readDayRanges(fd) : null;
+  if (typeof dayRanges === "string") return { error: dayRanges };
+
   const surah = int(fd, "start_surah");
-  if (!(surah >= 1 && surah <= 114)) return { error: "اختر السورة التي يبدأ منها." };
-  const start = toIndex(surah, int(fd, "start_ayah"));
-  if (!start) return { error: "اكتب رقم الآية التي يبدأ منها (موجودة في السورة)." };
+  let start = surah >= 1 && surah <= 114 ? toIndex(surah, int(fd, "start_ayah")) : null;
+  if (!dayRanges) {
+    if (!(surah >= 1 && surah <= 114)) return { error: "اختر السورة التي يبدأ منها." };
+    if (!start) return { error: "اكتب رقم الآية التي يبدأ منها (موجودة في السورة)." };
+  }
+  start ??= dayRanges?.find((r) => r)?.from ?? null;
+  if (!start) return { error: "اختر السورة التي يبدأ منها." };
 
   const unit = fd.get("unit") === "ayah" ? "ayah" : "page";
   const valid = (n: number) =>
@@ -118,16 +128,11 @@ export async function saveHifzPlan(studentId: number, _prev: FormState, fd: Form
     return v ? Number(v) : null;
   };
 
-  // On the whole week: one amount on the chosen days. By day: an amount per weekday.
-  const byDay = fd.get("schedule") === "day";
+  // On the whole week: one amount on the chosen days. By day: a portion per weekday.
   let amount = 1;
   let days: number[] = [];
-  let dayAmounts: (number | null)[] | null = null;
-  if (byDay) {
-    dayAmounts = [0, 1, 2, 3, 4, 5, 6].map((d) => read(`amount_${d}`));
-    if (dayAmounts.some((n) => n !== null && !valid(n))) return { error: badAmount };
-    days = dayAmounts.flatMap((n, d) => (n ? [d] : []));
-    if (days.length === 0) return { error: "اكتب المقدار ليوم واحد على الأقل." };
+  if (dayRanges) {
+    days = dayRanges.flatMap((r, d) => (r ? [d] : []));
   } else {
     const n = read("amount");
     if (n === null || !valid(n)) return { error: `اكتب المقدار اليومي: ${badAmount}` };
@@ -143,9 +148,10 @@ export async function saveHifzPlan(studentId: number, _prev: FormState, fd: Form
       direction,
       start_ayah: start,
       daily_pages: unit === "page" ? amount : 1,
-      daily_ayahs: unit === "ayah" ? (byDay ? 1 : amount) : null,
+      daily_ayahs: unit === "ayah" && !byDay ? amount : null,
       study_days: days,
-      day_amounts: dayAmounts,
+      day_amounts: null,
+      day_ranges: dayRanges,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "student_id" }
