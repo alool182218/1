@@ -1,3 +1,4 @@
+import { measure, take } from "./plan";
 import { toIndex } from "./quran";
 
 export const num = (fd: FormData, k: string) => {
@@ -77,4 +78,28 @@ export function readDailyPlan(fd: FormData, required = true) {
     day_amounts: null,
     day_ranges: null,
   };
+}
+
+/**
+ * Split the week's portion over the chosen weekdays, in order, in about equal pages.
+ * Returns 7 entries, Sunday first (null = no study that day).
+ */
+export function splitWeek(range: DayRange, days: number[]): (DayRange | null)[] {
+  const out: (DayRange | null)[] = [null, null, null, null, null, null, null];
+  const course = { kind: "cycle", from: range.from, to: range.to } as const;
+  const each = measure(range.from, range.to) / days.length;
+  let pos: number | null = range.from;
+  days.forEach((d, i) => {
+    if (pos === null || pos > range.to) return;
+    if (i === days.length - 1) {
+      out[d] = { from: pos, to: range.to, entry: range.entry };
+      return;
+    }
+    const t = take(course, pos, each);
+    // Stay inside the portion: a piece that runs past its end stops there.
+    const to: number = t.ranges[0].from === pos && t.ranges.length === 1 ? t.ranges[0].to : range.to;
+    out[d] = { from: pos, to, entry: range.entry };
+    pos = to >= range.to ? null : to + 1;
+  });
+  return out;
 }

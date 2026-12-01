@@ -4,8 +4,8 @@ import { refresh } from "next/cache";
 import { getStaff } from "../../_lib/auth";
 import { isIsoDate, today } from "../../_lib/dates";
 import { isKind, type RecitationKind } from "../../_lib/hifz";
-import { TOTAL_PAGES, fromIndex, pageFirst, pageLast, toIndex } from "../../_lib/quran";
-import { readDayRanges } from "../../_lib/plan-form";
+import { TOTAL_PAGES, fromIndex, pageFirst, pageLast } from "../../_lib/quran";
+import { readDayRanges, readRange, splitWeek, type DayRange } from "../../_lib/plan-form";
 import type { FormState } from "../../_lib/types";
 
 const int = (fd: FormData, k: string) => {
@@ -105,41 +105,25 @@ export async function saveHifzPlan(studentId: number, _prev: FormState, fd: Form
   const direction = fd.get("direction");
   if (direction !== "forward" && direction !== "backward") return { error: "اختر اتجاه الحفظ." };
 
-  // By day, each weekday has its own portion, so a start is not needed.
-  const byDay = fd.get("schedule") === "day";
-  const dayRanges = byDay ? readDayRanges(fd) : null;
-  if (typeof dayRanges === "string") return { error: dayRanges };
-
-  const surah = int(fd, "start_surah");
-  let start = surah >= 1 && surah <= 114 ? toIndex(surah, int(fd, "start_ayah")) : null;
-  if (!dayRanges) {
-    if (!(surah >= 1 && surah <= 114)) return { error: "اختر السورة التي يبدأ منها." };
-    if (!start) return { error: "اكتب رقم الآية التي يبدأ منها (موجودة في السورة)." };
-  }
-  start ??= dayRanges?.find((r) => r)?.from ?? null;
-  if (!start) return { error: "اختر السورة التي يبدأ منها." };
-
-  const unit = fd.get("unit") === "ayah" ? "ayah" : "page";
-  const valid = (n: number) =>
-    unit === "ayah" ? Number.isInteger(n) && n >= 1 && n <= 300 : n >= 0.5 && n <= 40 && Number.isInteger(n * 2);
-  const badAmount = unit === "ayah" ? "عدد الآيات من 1 إلى 300." : "عدد الصفحات من نصف صفحة إلى 40.";
-  const read = (k: string) => {
-    const v = String(fd.get(k) ?? "").trim();
-    return v ? Number(v) : null;
-  };
-
-  // On the whole week: one amount on the chosen days. By day: a portion per weekday.
-  let amount = 1;
-  let days: number[] = [];
-  if (dayRanges) {
-    days = dayRanges.flatMap((r, d) => (r ? [d] : []));
+  // By day: a portion per weekday. On the whole week: the week's portion (from - to),
+  // split over the chosen days.
+  let dayRanges: (DayRange | null)[];
+  let weekRange: DayRange | null = null;
+  if (fd.get("schedule") === "day") {
+    const r = readDayRanges(fd);
+    if (typeof r === "string") return { error: r };
+    dayRanges = r;
   } else {
-    const n = read("amount");
-    if (n === null || !valid(n)) return { error: `اكتب المقدار اليومي: ${badAmount}` };
-    amount = n;
-    days = [...new Set(fd.getAll("days").map(Number))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort();
+    const r = readRange(fd, "week", "مقطع الأسبوع");
+    if (typeof r === "string") return { error: r };
+    if (!r) return { error: "حدّد مقطع الأسبوع من - إلى." };
+    const days = [...new Set(fd.getAll("days").map(Number))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort();
     if (days.length === 0) return { error: "اختر يوماً واحداً على الأقل." };
+    weekRange = { ...r, entry: fd.get("week_entry") === "ayah" ? "ayah" : "page" };
+    dayRanges = splitWeek(weekRange, days);
   }
+  const days = dayRanges.flatMap((r, d) => (r ? [d] : []));
+  const start = dayRanges.find((r) => r)!.from;
 
   const { supabase } = await getStaff();
   const { error } = await supabase.from("hq_hifz_plans").upsert(
@@ -147,11 +131,12 @@ export async function saveHifzPlan(studentId: number, _prev: FormState, fd: Form
       student_id: studentId,
       direction,
       start_ayah: start,
-      daily_pages: unit === "page" ? amount : 1,
-      daily_ayahs: unit === "ayah" && !byDay ? amount : null,
+      daily_pages: 1,
+      daily_ayahs: null,
       study_days: days,
       day_amounts: null,
       day_ranges: dayRanges,
+      week_range: weekRange,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "student_id" }

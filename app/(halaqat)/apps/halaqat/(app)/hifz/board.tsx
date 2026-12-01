@@ -10,7 +10,7 @@ import { SurahPicker } from "../../_components/surah-picker";
 import { fmtPages, type Plan, type Range } from "../../_lib/plan";
 import { ayahRangeLabel, fromIndex, pageFirst, pageLast, pageOf, toIndex } from "../../_lib/quran";
 import type { FormState } from "../../_lib/types";
-import { DayRangeFields, ModeToggle, PlanTables, pagesToRange, rangesLabel, type DayRangeValue, type RangeMode } from "../../_components/plan-ui";
+import { AyahRange, DayRangeFields, ModeToggle, PlanTables, pagesToRange, rangesLabel, type DayRangeValue, type RangeMode } from "../../_components/plan-ui";
 import { addRecitation, deleteHifzPlan, deleteRecitation, saveHifzPlan, updateRecitation } from "./actions";
 
 type Row = { id: number; name: string };
@@ -29,6 +29,8 @@ export type HifzStudentPlan = {
     days: number[];
     perDay: (number | null)[] | null;
     dayRanges: (DayRangeValue | null)[] | null;
+    /** "On the whole week": the week's portion, split over the chosen days. */
+    weekRange: DayRangeValue | null;
   } | null;
 };
 type Prefill = { surah: number; from: string; to: string };
@@ -234,7 +236,6 @@ export function RecitationBoard({
                   marks={marks[st.id] ?? {}}
                   studentId={st.id}
                   sp={sp}
-                  surahs={surahs}
                   day={day}
                   show={planView}
                   onClose={() => setOpen(null)}
@@ -471,7 +472,6 @@ const WEEKDAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأر�
 function HifzPlanPanel({
   studentId,
   sp,
-  surahs,
   day,
   show,
   marks,
@@ -479,7 +479,6 @@ function HifzPlanPanel({
 }: {
   studentId: number;
   sp?: HifzStudentPlan;
-  surahs: Surah[];
   day: string;
   show: { week: boolean; month: boolean };
   marks: Record<string, boolean>;
@@ -489,13 +488,9 @@ function HifzPlanPanel({
   const [state, formAction] = useActionState(saveHifzPlan.bind(null, studentId), undefined);
   const m = sp?.manual;
   // A new manual plan starts empty (من الناس, Sunday to Thursday); an existing one shows its values.
-  const start = m ? fromIndex(m.start) : null;
   const direction = m?.direction ?? sp?.direction ?? "backward";
-  const [startSurah, setStartSurah] = useState(start?.surah ?? 0);
-  const [startAyah, setStartAyah] = useState(start ? String(start.ayah) : "");
-  const [unit, setUnit] = useState<"page" | "ayah">(m?.ayahs ? "ayah" : "page");
   const [days, setDays] = useState<number[]>(m?.days ?? [0, 1, 2, 3, 4]);
-  const [schedule, setSchedule] = useState<"week" | "day">(m?.perDay || m?.dayRanges ? "day" : "week");
+  const [schedule, setSchedule] = useState<"week" | "day">(m?.perDay || (m?.dayRanges && !m.weekRange) ? "day" : "week");
 
   return (
     <div className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
@@ -543,39 +538,6 @@ function HifzPlanPanel({
       ) : (
         <form action={formAction} className="space-y-3 rounded-md border border-line bg-surface p-3">
           <input type="hidden" name="direction" value={direction} />
-          <div className="grid gap-3 sm:grid-cols-[1fr_6rem_auto] sm:items-end">
-            <Field label={schedule === "day" ? "يبدأ من سورة (اختياري)" : "يبدأ من سورة"}>
-              <SurahPicker
-                name="start_surah"
-                required={schedule === "week"}
-                surahs={surahs}
-                value={startSurah}
-                detail={(s) => `${s.ayahs} آية`}
-                onChange={setStartSurah}
-              />
-            </Field>
-            <Field label="آية">
-              <input
-                name="start_ayah"
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={surahs.find((s) => s.id === startSurah)?.ayahs}
-                value={startAyah}
-                onChange={(e) => setStartAyah(e.target.value)}
-                className={`${inputCls} px-2 text-center`}
-              />
-            </Field>
-            {schedule === "week" && (
-              <Field label="المقدار بـ">
-                <div>
-                  <input type="hidden" name="unit" value={unit} />
-                  <ModeToggle mode={unit} onChange={setUnit} />
-                </div>
-              </Field>
-            )}
-          </div>
-
           <input type="hidden" name="schedule" value={schedule} />
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold text-muted">التوزيع</span>
@@ -602,22 +564,13 @@ function HifzPlanPanel({
 
           {schedule === "day" ? (
             <DayRangeFields
-              initial={m?.dayRanges}
+              initial={m?.weekRange ? null : m?.dayRanges}
               hint="مقطع حفظ كل يوم من - إلى، بالصفحة أو بالآية. اترك اليوم فارغاً إن لم يكن فيه حفظ."
             />
           ) : (
           <div className="space-y-2">
-            <Field label={`المقدار اليومي (${unit === "page" ? "صفحات" : "آيات"})`}>
-              <input
-                name="amount"
-                type="number"
-                inputMode="decimal"
-                min={unit === "page" ? 0.5 : 1}
-                step={unit === "page" ? 0.5 : 1}
-                defaultValue={m && !m.perDay ? (m.ayahs ?? m.daily) : ""}
-                className={`${inputCls} w-28 px-2 text-center`}
-              />
-            </Field>
+            <span className="block text-xs text-muted">مقطع الأسبوع من - إلى، بالصفحة أو بالآية. يُقسم بالتساوي على أيام الحفظ.</span>
+            <AyahRange prefix="week" initial={m?.weekRange ?? null} initialMode={m?.weekRange?.entry ?? "page"} />
             <span className="mb-1 block text-xs font-bold text-muted">أيام الحفظ</span>
             <div className="flex flex-wrap gap-1">
               {WEEKDAYS.map((label, d) => {

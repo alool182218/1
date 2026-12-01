@@ -176,6 +176,7 @@ type ManualRow = {
   study_days: number[];
   day_amounts: (number | null)[] | null;
   day_ranges: (DayRangeValue | null)[] | null;
+  week_range: DayRangeValue | null;
   updated_at: string;
 };
 
@@ -194,7 +195,7 @@ export async function hifzPlans(supabase: Awaited<ReturnType<typeof getStaff>>["
       .returns<Done[]>(),
     supabase
       .from("hq_hifz_plans")
-      .select("student_id, direction, start_ayah, daily_pages, daily_ayahs, study_days, day_amounts, day_ranges, updated_at")
+      .select("student_id, direction, start_ayah, daily_pages, daily_ayahs, study_days, day_amounts, day_ranges, week_range, updated_at")
       .in("student_id", ids)
       .returns<ManualRow[]>(),
   ]);
@@ -235,7 +236,8 @@ export async function hifzPlans(supabase: Awaited<ReturnType<typeof getStaff>>["
       const perDay = m.day_amounts?.map((n) => (n == null ? null : Number(n))) ?? null;
       const manual = { daily, ayahs: m.daily_ayahs, days: m.study_days, perDay, dayRanges: m.day_ranges };
       const schedule = planFromRecords(course, start, day, list, { ...manual, since: m.updated_at.slice(0, 10) });
-      if (schedule) out[id] = { schedule, direction: m.direction, manual: { direction: m.direction, start: m.start_ayah, ...manual } };
+      if (schedule)
+        out[id] = { schedule, direction: m.direction, manual: { direction: m.direction, start: m.start_ayah, ...manual, weekRange: m.week_range } };
       continue;
     }
     if (list.length === 0) continue;
