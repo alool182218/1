@@ -3,14 +3,13 @@
 import { useActionState, useEffect, useState } from "react";
 import { CalendarRange, Check, Pencil, Plus, X } from "lucide-react";
 import { fmtPages, type Plan, type Range } from "../../_lib/plan";
-import { ayahRangeLabel, fromIndex } from "../../_lib/quran";
+import { ayahRangeLabel } from "../../_lib/quran";
 import { PART, PARTS, type Review, type ReviewPart } from "../../_lib/review";
 import type { FormState } from "../../_lib/types";
 import { ErrorNote, btn } from "../../_components/ui";
 import { Submit } from "../../_components/submit";
 import { ConfirmSubmit } from "../../_components/confirm";
 import {
-  AyahPoint,
   AyahRange,
   DailyAmountFields,
   PlanTables,
@@ -30,7 +29,7 @@ export type StudentPlan = {
   moving: Plan | null;
   modes: Record<ReviewPart, RangeMode>;
   /** Set when the teacher made a manual review plan for this student. */
-  manual: { fixed: Range | null; start: number | null; value: DailyPlanValue } | null;
+  manual: { fixed: Range | null; moving: Range | null; value: DailyPlanValue } | null;
   /** The teacher's achieved / not achieved marks, by day. */
   marks: Record<ReviewPart, Record<string, boolean>>;
 };
@@ -314,9 +313,6 @@ function ReviewPlanPanel({
   const m = sp?.manual;
   const [kind, setKind] = useState<"auto" | "manual">(m ? "manual" : "auto");
   const [state, formAction] = useActionState(saveReviewPlan.bind(null, studentId), undefined);
-  const start = m?.start ? fromIndex(m.start) : null;
-  const [moveSurah, setMoveSurah] = useState(start?.surah ?? 0);
-  const [moveAyah, setMoveAyah] = useState(start ? String(start.ayah) : "");
 
   const tracks: PlanTrack[] = sp
     ? [
@@ -378,18 +374,9 @@ function ReviewPlanPanel({
 
           <fieldset className="space-y-2">
             <legend className="text-xs font-bold">
-              المراجعة المتحركة <span className="font-normal text-muted">- تبدأ من هنا وتدور إلى الناس ثم ترجع</span>
+              المراجعة المتحركة <span className="font-normal text-muted">- من - إلى، تمشي فيه بالمقدار اليومي ثم ترجع لأوله</span>
             </legend>
-            <div className="sm:w-1/2">
-              <AyahPoint
-                label="يبدأ من"
-                surah={moveSurah}
-                ayah={moveAyah}
-                names={{ surah: "move_surah", ayah: "move_ayah" }}
-                onSurah={setMoveSurah}
-                onAyah={setMoveAyah}
-              />
-            </div>
+            <AyahRange prefix="move" initial={m?.moving ?? null} initialMode={sp?.modes.moving ?? "ayah"} />
             <DailyAmountFields initial={m?.value} amountLabel="مقدار المتحرك اليومي" />
           </fieldset>
 

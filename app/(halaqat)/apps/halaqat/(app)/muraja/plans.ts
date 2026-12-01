@@ -22,6 +22,8 @@ type ManualRow = {
   student_id: number;
   fixed_from: number | null;
   fixed_to: number | null;
+  move_from: number | null;
+  move_to: number | null;
   move_start: number | null;
   daily_pages: number;
   daily_ayahs: number | null;
@@ -60,7 +62,7 @@ export async function reviewPlans(supabase: Client, ids: number[], day: string, 
       .returns<HifzRow[]>(),
     supabase
       .from("hq_review_plans")
-      .select("student_id, fixed_from, fixed_to, move_start, daily_pages, daily_ayahs, study_days, day_amounts, day_ranges, updated_at")
+      .select("student_id, fixed_from, fixed_to, move_from, move_to, move_start, daily_pages, daily_ayahs, study_days, day_amounts, day_ranges, updated_at")
       .in("student_id", ids)
       .returns<ManualRow[]>(),
     supabase
@@ -141,7 +143,7 @@ export async function reviewPlans(supabase: Client, ids: number[], day: string, 
       const fixedRange = m.fixed_from != null && m.fixed_to != null ? { from: m.fixed_from, to: m.fixed_to } : null;
       const movingCourse =
         m.move_start != null
-          ? ({ kind: "cycle", from: m.move_start, to: Math.max(hifzEnd.get(id) ?? 0, TOTAL_AYAHS) } as const)
+          ? ({ kind: "cycle", from: m.move_from ?? m.move_start, to: m.move_to ?? TOTAL_AYAHS } as const)
           : null;
       // Moves on from the last moving review recorded after the plan was set.
       const lastRow = (history ?? []).find((r) => r.student_id === id && r.part === "moving");
@@ -170,7 +172,7 @@ export async function reviewPlans(supabase: Client, ids: number[], day: string, 
           : null,
         manual: {
           fixed: fixedRange,
-          start: m.move_start,
+          moving: m.move_from != null && m.move_to != null ? { from: m.move_from, to: m.move_to } : null,
           value: { ayahs: m.daily_ayahs, daily: Number(m.daily_pages), days: m.study_days, perDay, dayRanges },
         },
       };
