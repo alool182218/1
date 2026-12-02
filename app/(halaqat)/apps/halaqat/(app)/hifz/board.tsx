@@ -10,7 +10,7 @@ import { SurahPicker } from "../../_components/surah-picker";
 import { fmtPages, type Plan, type Range } from "../../_lib/plan";
 import { ayahRangeLabel, fromIndex, pageFirst, pageLast, pageOf, toIndex } from "../../_lib/quran";
 import type { FormState } from "../../_lib/types";
-import { AyahRange, DayRangeFields, ModeToggle, PlanTables, pagesToRange, rangesLabel, type DayRangeValue, type RangeMode } from "../../_components/plan-ui";
+import { DayRangeFields, ModeToggle, PlanTables, pagesToRange, rangesLabel, type DayRangeValue, type RangeMode } from "../../_components/plan-ui";
 import { addRecitation, deleteHifzPlan, deleteRecitation, saveHifzPlan, updateRecitation } from "./actions";
 
 type Row = { id: number; name: string };
@@ -466,7 +466,6 @@ function RecitationForm({
 }
 
 
-const WEEKDAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 
 /** The plan view: automatic (from the recordings) or manual (set by the teacher). */
 function HifzPlanPanel({
@@ -489,8 +488,6 @@ function HifzPlanPanel({
   const m = sp?.manual;
   // A new manual plan starts empty (من الناس, Sunday to Thursday); an existing one shows its values.
   const direction = m?.direction ?? sp?.direction ?? "backward";
-  const [days, setDays] = useState<number[]>(m?.days ?? [0, 1, 2, 3, 4]);
-  const [schedule, setSchedule] = useState<"week" | "day">(m?.perDay || (m?.dayRanges && !m.weekRange) ? "day" : "week");
 
   return (
     <div className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3 sm:mr-9">
@@ -538,65 +535,10 @@ function HifzPlanPanel({
       ) : (
         <form action={formAction} className="space-y-3 rounded-md border border-line bg-surface p-3">
           <input type="hidden" name="direction" value={direction} />
-          <input type="hidden" name="schedule" value={schedule} />
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-bold text-muted">التوزيع</span>
-            <div role="radiogroup" aria-label="التوزيع" className="inline-flex rounded-md border border-line bg-surface p-0.5 text-xs">
-              {(
-                [
-                  ["week", "على مدار الأسبوع"],
-                  ["day", "حسب اليوم"],
-                ] as const
-              ).map(([k, label]) => (
-                <button
-                  key={k}
-                  type="button"
-                  role="radio"
-                  aria-checked={schedule === k}
-                  onClick={() => setSchedule(k)}
-                  className={`h-7 rounded px-3 transition-colors ${schedule === k ? "bg-primary text-white" : "text-muted hover:text-ink"}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {schedule === "day" ? (
-            <DayRangeFields
-              initial={m?.weekRange ? null : m?.dayRanges}
-              hint="مقطع حفظ كل يوم من - إلى، بالصفحة أو بالآية. اترك اليوم فارغاً إن لم يكن فيه حفظ."
-            />
-          ) : (
-          <div className="space-y-2">
-            <span className="block text-xs text-muted">مقطع الأسبوع من - إلى، بالصفحة أو بالآية. يُقسم بالتساوي على أيام الحفظ.</span>
-            <AyahRange prefix="week" initial={m?.weekRange ?? null} initialMode={m?.weekRange?.entry ?? "page"} />
-            <span className="mb-1 block text-xs font-bold text-muted">أيام الحفظ</span>
-            <div className="flex flex-wrap gap-1">
-              {WEEKDAYS.map((label, d) => {
-                const on = days.includes(d);
-                return (
-                  <label
-                    key={d}
-                    className={`inline-flex h-8 cursor-pointer items-center rounded-md border px-3 text-xs transition-colors ${
-                      on ? "border-transparent bg-primary text-white" : "border-line bg-surface text-muted hover:text-ink"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      name="days"
-                      value={d}
-                      checked={on}
-                      onChange={() => setDays((x) => (on ? x.filter((y) => y !== d) : [...x, d]))}
-                      className="sr-only"
-                    />
-                    {label}
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-          )}
+          <DayRangeFields
+            initial={m?.dayRanges}
+            hint="مقطع حفظ كل يوم من - إلى، بالصفحة أو بالآية. اترك اليوم فارغاً إن لم يكن فيه حفظ."
+          />
           {state?.error && <ErrorNote>{state.error}</ErrorNote>}
           {state?.ok && <p className="text-xs text-present">{state.ok}</p>}
           <Submit className={btn.primary}>{m ? "حفظ التعديل" : "حفظ الخطة"}</Submit>
