@@ -1,13 +1,15 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { BookOpen, Search as SearchIcon, CalendarCheck, ChartColumn, Check, ListChecks, Repeat, X } from "lucide-react";
+import { BookOpen, CalendarCheck, ChartColumn, Check, ListChecks, Repeat, X } from "lucide-react";
 import { getStaff } from "../../_lib/auth";
 import { can } from "../../_lib/settings";
 import { BASE } from "../../_lib/supabase";
 import { formatShort, isIsoDate, monthStart, today } from "../../_lib/dates";
 import { measure } from "../../_lib/plan";
-import { norm, toIndex } from "../../_lib/quran";
+import { toIndex } from "../../_lib/quran";
+import { nameStarts } from "../../_lib/text";
+import { NameSearch } from "./name-search";
 import { STATUS, STATUSES, attendanceRate, emptyCounts } from "../../_lib/status";
 import type { AttendanceStatus } from "../../_lib/types";
 import { Card, Empty, ErrorNote, Field, Loading, PageHeader, btn, inputCls } from "../../_components/ui";
@@ -164,11 +166,11 @@ async function Report({ searchParams }: { searchParams: Promise<Search> }) {
     else t.missed++;
   }
 
-  // Search: students whose name has every typed word.
+  // Search: students whose name starts with what was typed.
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 60) : "";
-  const words = norm(q).split(/\s+/).filter(Boolean);
+  const names = [...new Set([...rowById.values()].map((r) => r.name))].sort((a, b) => a.localeCompare(b, "ar"));
   const rows = [...rowById.values()]
-    .filter((r) => words.every((w) => norm(r.name).includes(w)))
+    .filter((r) => !q || nameStarts(r.name, q))
     .sort((a, b) => a.name.localeCompare(b.name, "ar"));
 
   const sum = emptyCounts();
@@ -195,10 +197,7 @@ async function Report({ searchParams }: { searchParams: Promise<Search> }) {
     <>
       <form className="no-print mb-4 flex flex-wrap items-end gap-3">
         <Field label="بحث">
-          <span className="relative block">
-            <SearchIcon size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
-            <input type="search" name="q" defaultValue={q} placeholder="اسم الطالب" className={`${inputCls} w-48 pr-8`} />
-          </span>
+          <NameSearch names={names} initial={q} />
         </Field>
         <Field label="الحلقة">
           <select name="h" defaultValue={halaqaId ?? ""} className={`${inputCls} w-auto min-w-40`}>
