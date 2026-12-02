@@ -11,7 +11,7 @@ import { Submit } from "../../_components/submit";
 import { ConfirmSubmit } from "../../_components/confirm";
 import {
   AyahRange,
-  DailyAmountFields,
+  DayRangeFields,
   PlanTables,
   rangesLabel,
   type DailyPlanValue,
@@ -374,10 +374,12 @@ function ReviewPlanPanel({
 
           <fieldset className="space-y-2">
             <legend className="text-xs font-bold">
-              المراجعة المتحركة <span className="font-normal text-muted">- من - إلى، تمشي فيه بالمقدار اليومي ثم ترجع لأوله</span>
+              المراجعة المتحركة
             </legend>
-            <AyahRange prefix="move" initial={m?.moving ?? null} initialMode={sp?.modes.moving ?? "ayah"} />
-            <DailyAmountFields initial={m?.value} amountLabel="مقدار المتحرك اليومي" noAmount />
+            <DayRangeFields
+              initial={m?.value.dayRanges}
+              hint="مقطع كل يوم من - إلى، بالصفحة أو بالآية. اترك اليوم فارغاً إن لم يكن فيه شيء."
+            />
           </fieldset>
 
           {state?.error && <ErrorNote>{state.error}</ErrorNote>}

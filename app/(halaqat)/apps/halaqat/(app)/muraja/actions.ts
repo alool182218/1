@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { getStaff } from "../../_lib/auth";
 import { isIsoDate, today } from "../../_lib/dates";
-import { readDailyPlan, readRange, splitWeek } from "../../_lib/plan-form";
+import { readDayRanges, readRange } from "../../_lib/plan-form";
 import { TOTAL_AYAHS } from "../../_lib/quran";
 import { PARTS } from "../../_lib/review";
 import type { FormState } from "../../_lib/types";
@@ -68,8 +68,9 @@ export async function deleteReview(id: number) {
 }
 
 /**
- * Set a manual review plan: a fixed portion (optional), the moving review's portion
- * from - to (optional; it goes round within it), and the daily amount and days.
+ * Set a manual review plan: a fixed portion (optional), and the moving review's
+ * portion for each weekday (optional). The fixed portion is on the moving days, or
+ * Sunday to Thursday when there is no moving review.
  */
 export async function saveReviewPlan(studentId: number, _prev: FormState, fd: FormData): Promise<FormState> {
   if (!Number.isInteger(studentId)) return { error: "بيانات غير صالحة." };
@@ -77,19 +78,20 @@ export async function saveReviewPlan(studentId: number, _prev: FormState, fd: Fo
   const fixed = readRange(fd, "fixed", "الثابت");
   if (typeof fixed === "string") return { error: fixed };
 
-  const move = readRange(fd, "move", "المتحرك");
-  if (typeof move === "string") return { error: move };
-  const byDay = fd.get("schedule") === "day";
-  if (!fixed && !move && !byDay) return { error: "حدّد الثابت أو مقطع المتحرك على الأقل." };
+  const dayRanges = readDayRanges(fd, false);
+  if (typeof dayRanges === "string") return { error: dayRanges };
+  const ranges = dayRanges.some((r) => r) ? dayRanges : null;
+  if (!fixed && !ranges) return { error: "حدّد الثابت أو مقطع يوم واحد من المتحرك على الأقل." };
 
-  const daily = readDailyPlan(fd, byDay);
-  if (typeof daily === "string") return { error: daily };
-  // On the whole week: the moving portion is split over the chosen days.
-  const splitWeekly = !byDay && !!move;
-  if (splitWeekly) daily.day_ranges = splitWeek({ ...move, entry: fd.get("move_entry") === "page" ? "page" : "ayah" }, daily.study_days);
-  // By day without a moving portion: it starts at the first day's portion.
-  const firstDay = daily.day_ranges?.find((r) => r);
-  const moving = move ?? (firstDay ? { from: firstDay.from, to: TOTAL_AYAHS } : null);
+  const firstDay = ranges?.find((r) => r);
+  const moving = firstDay ? { from: firstDay.from, to: TOTAL_AYAHS } : null;
+  const daily = {
+    daily_pages: 1,
+    daily_ayahs: null,
+    study_days: ranges ? ranges.flatMap((r, d) => (r ? [d] : [])) : [0, 1, 2, 3, 4],
+    day_amounts: null,
+    day_ranges: ranges,
+  };
 
   const { supabase } = await getStaff();
   const { error } = await supabase.from("hq_review_plans").upsert(
@@ -103,7 +105,7 @@ export async function saveReviewPlan(studentId: number, _prev: FormState, fd: Fo
       weekly_pages: null,
       monthly_pages: null,
       ...daily,
-      split_week: splitWeekly,
+      split_week: false,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "student_id" }
