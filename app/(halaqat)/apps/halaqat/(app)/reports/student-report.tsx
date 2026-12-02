@@ -54,6 +54,41 @@ function Portions({ list, mark }: { list: string[]; mark?: boolean }) {
   );
 }
 
+type Span = { from: number; to: number };
+
+/** Portions joined: overlapping or touching ones become one span. */
+function merge(spans: Span[]): Span[] {
+  const out: Span[] = [];
+  for (const x of [...spans].sort((a, b) => a.from - b.from)) {
+    const last = out[out.length - 1];
+    if (last && x.from <= last.to + 1) last.to = Math.max(last.to, x.to);
+    else out.push({ ...x });
+  }
+  return out;
+}
+
+/** A total cell: pages, then the joined portions, then the plan's achieved / not achieved days. */
+function Total({ pages: p, spans, note, plan }: { pages: number; spans: Span[]; note?: string; plan?: { done: number; missed: number } }) {
+  return (
+    <div className="space-y-1">
+      <p className="font-bold tabular-nums">
+        {pages(p)} ص{note && <span className="font-normal text-muted"> - {note}</span>}
+      </p>
+      {merge(spans).map((x, i) => (
+        <p key={i} className="whitespace-nowrap font-normal">
+          {ayahRangeLabel(x.from, x.to)}
+        </p>
+      ))}
+      {plan && plan.done + plan.missed > 0 && (
+        <p className="flex gap-2 font-normal">
+          <span className="text-present">أنجز {plan.done}</span>
+          <span className="text-absent">لم ينجز {plan.missed}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** One student's report over the period: totals, then each day's attendance, memorization, review and plan marks. */
 export async function StudentReport({
   supabase,
@@ -128,21 +163,26 @@ export async function StudentReport({
     counts[a.status]++;
   }
   let hifzPages = 0;
+  const spans: Record<"hifz" | "fixed" | "moving", Span[]> = { hifz: [], fixed: [], moving: [] };
+  const trackPlan = { hifz: { done: 0, missed: 0 }, fixed: { done: 0, missed: 0 }, moving: { done: 0, missed: 0 } };
   for (const r of recs ?? []) {
     const a = toIndex(r.surah, r.from_ayah);
     const b = toIndex(r.surah, r.to_ayah);
     if (!a || !b) continue;
     hifzPages += measure(a, b);
+    spans.hifz.push({ from: a, to: b });
     at(r.day).hifz.push(ayahRangeLabel(a, b));
   }
   const reviewPages = { fixed: 0, moving: 0 };
   for (const r of reviews ?? []) {
     reviewPages[r.part] += measure(r.from_ayah, r.to_ayah);
+    spans[r.part].push({ from: r.from_ayah, to: r.to_ayah });
     at(r.day)[r.part].push(ayahRangeLabel(r.from_ayah, r.to_ayah));
   }
   const plan = { hifz: { done: 0, missed: 0 }, review: { done: 0, missed: 0 } };
   for (const m of marks ?? []) {
     at(m.day).marks[m.track] = m.achieved;
+    trackPlan[m.track][m.achieved ? "done" : "missed"]++;
     const t = m.track === "hifz" ? plan.hifz : plan.review;
     if (m.achieved) t.done++;
     else t.missed++;
@@ -264,6 +304,33 @@ export async function StudentReport({
                 );
               })}
             </tbody>
+            <tfoot className="border-t-2 border-line bg-canvas/60 align-top">
+              <tr>
+                <td className="whitespace-nowrap px-4 py-2.5">
+                  <p className="font-bold">المجموع</p>
+                  <p className="text-[11px] text-muted">{list.length} يوم</p>
+                </td>
+                <td className="px-3 py-2.5">
+                  <div className="space-y-1">
+                    {STATUSES.map((s) => (
+                      <p key={s} className={`whitespace-nowrap ${STATUS[s].text}`}>
+                        {STATUS[s].label} <span className="font-bold tabular-nums">{counts[s]}</span>
+                      </p>
+                    ))}
+                    <p className={`font-bold ${rateClass(rate)}`}>{rate === null ? "-" : `${rate}%`}</p>
+                  </div>
+                </td>
+                <td className="px-3 py-2.5">
+                  <Total pages={hifzPages} spans={spans.hifz} note={`${recs?.length ?? 0} تسميع`} plan={trackPlan.hifz} />
+                </td>
+                <td className="px-3 py-2.5">
+                  <Total pages={reviewPages.fixed} spans={spans.fixed} plan={trackPlan.fixed} />
+                </td>
+                <td className="px-3 py-2.5">
+                  <Total pages={reviewPages.moving} spans={spans.moving} plan={trackPlan.moving} />
+                </td>
+              </tr>
+            </tfoot>
           </table>
         </Card>
       )}
