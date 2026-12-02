@@ -72,7 +72,8 @@ export function ayahRangeLabel(from: number, to: number) {
   return `${a.info.name} ${a.ayah} - ${b.info.name} ${b.ayah}`;
 }
 
-const norm = (s: string) =>
+/** Arabic text for matching: alef and taa marbuta forms unified, diacritics dropped. */
+export const norm = (s: string) =>
   s.trim().replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/[ً-ْ]/g, "");
 
 /**

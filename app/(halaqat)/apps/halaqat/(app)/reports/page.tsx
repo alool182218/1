@@ -1,13 +1,13 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { BookOpen, CalendarCheck, ChartColumn, Check, ListChecks, Repeat, X } from "lucide-react";
+import { BookOpen, Search as SearchIcon, CalendarCheck, ChartColumn, Check, ListChecks, Repeat, X } from "lucide-react";
 import { getStaff } from "../../_lib/auth";
 import { can } from "../../_lib/settings";
 import { BASE } from "../../_lib/supabase";
 import { formatShort, isIsoDate, monthStart, today } from "../../_lib/dates";
 import { measure } from "../../_lib/plan";
-import { toIndex } from "../../_lib/quran";
+import { norm, toIndex } from "../../_lib/quran";
 import { STATUS, STATUSES, attendanceRate, emptyCounts } from "../../_lib/status";
 import type { AttendanceStatus } from "../../_lib/types";
 import { Card, Empty, ErrorNote, Field, Loading, PageHeader, btn, inputCls } from "../../_components/ui";
@@ -15,7 +15,7 @@ import { PrintButton } from "./print-button";
 
 export const metadata: Metadata = { title: "التقارير" };
 
-type Search = { h?: string; from?: string; to?: string };
+type Search = { h?: string; from?: string; to?: string; q?: string };
 type Tally = { done: number; missed: number };
 type Row = {
   id: number;
@@ -164,7 +164,12 @@ async function Report({ searchParams }: { searchParams: Promise<Search> }) {
     else t.missed++;
   }
 
-  const rows = [...rowById.values()].sort((a, b) => a.name.localeCompare(b.name, "ar"));
+  // Search: students whose name has every typed word.
+  const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 60) : "";
+  const words = norm(q).split(/\s+/).filter(Boolean);
+  const rows = [...rowById.values()]
+    .filter((r) => words.every((w) => norm(r.name).includes(w)))
+    .sort((a, b) => a.name.localeCompare(b.name, "ar"));
 
   const sum = emptyCounts();
   const total = { hifzTimes: 0, hifzPages: 0, fixedPages: 0, movingPages: 0, hifzPlan: tally(), reviewPlan: tally() };
@@ -189,6 +194,12 @@ async function Report({ searchParams }: { searchParams: Promise<Search> }) {
   return (
     <>
       <form className="no-print mb-4 flex flex-wrap items-end gap-3">
+        <Field label="بحث">
+          <span className="relative block">
+            <SearchIcon size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
+            <input type="search" name="q" defaultValue={q} placeholder="اسم الطالب" className={`${inputCls} w-48 pr-8`} />
+          </span>
+        </Field>
         <Field label="الحلقة">
           <select name="h" defaultValue={halaqaId ?? ""} className={`${inputCls} w-auto min-w-40`}>
             <option value="">كل الحلقات</option>
@@ -215,13 +226,14 @@ async function Report({ searchParams }: { searchParams: Promise<Search> }) {
 
       <p className="mb-3 text-sm text-muted">
         {halaqaId ? halaqaName.get(halaqaId) : "كل الحلقات"} - من {formatShort(from)} إلى {formatShort(to)}
+        {q && ` - بحث: ${q}`}
       </p>
 
       {error ? (
         <ErrorNote>تعذّر إنشاء التقرير.</ErrorNote>
       ) : rows.length === 0 ? (
         <Card>
-          <Empty icon={ChartColumn} title="لا يوجد طلاب أو سجلات في هذه الفترة" />
+          <Empty icon={ChartColumn} title={q ? "لا يوجد طالب بهذا الاسم" : "لا يوجد طلاب أو سجلات في هذه الفترة"} />
         </Card>
       ) : (
         <>
