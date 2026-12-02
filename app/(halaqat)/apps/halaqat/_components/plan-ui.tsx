@@ -553,7 +553,16 @@ export function DayRangeFields({ initial, hint }: { initial?: (DayRangeValue | n
  * chosen weekdays ("على مدار الأسبوع") or an amount per weekday ("حسب اليوم").
  * Submits unit, schedule, amount, days, amount_0 .. amount_6.
  */
-export function DailyAmountFields({ initial, amountLabel = "المقدار اليومي" }: { initial?: DailyPlanValue | null; amountLabel?: string }) {
+export function DailyAmountFields({
+  initial,
+  amountLabel = "المقدار اليومي",
+  noAmount = false,
+}: {
+  initial?: DailyPlanValue | null;
+  amountLabel?: string;
+  /** No daily amount field "on the whole week" (the portion is split over the days). */
+  noAmount?: boolean;
+}) {
   const [unit, setUnit] = useState<RangeMode>(initial?.ayahs ? "ayah" : "page");
   const [schedule, setSchedule] = useState<"week" | "day">(initial?.perDay || initial?.dayRanges ? "day" : "week");
   const [days, setDays] = useState<number[]>(initial?.days ?? [0, 1, 2, 3, 4]);
@@ -602,14 +611,16 @@ export function DailyAmountFields({ initial, amountLabel = "المقدار ال�
         <DayRangeFields initial={initial?.dayRanges} hint="مقطع كل يوم من - إلى، بالصفحة أو بالآية. اترك اليوم فارغاً إن لم يكن فيه شيء." />
       ) : (
         <div className="space-y-2">
-          <Field label={`${amountLabel} (${unitWord})`}>
-            <input
-              name="amount"
-              {...numberProps}
-              defaultValue={initial && !initial.perDay ? (initial.ayahs ?? initial.daily) : ""}
-              className={`${inputCls} w-28 px-2 text-center`}
-            />
-          </Field>
+          {!noAmount && (
+            <Field label={`${amountLabel} (${unitWord})`}>
+              <input
+                name="amount"
+                {...numberProps}
+                defaultValue={initial && !initial.perDay ? (initial.ayahs ?? initial.daily) : ""}
+                className={`${inputCls} w-28 px-2 text-center`}
+              />
+            </Field>
+          )}
           <span className="block text-xs font-bold text-muted">الأيام</span>
           <div className="flex flex-wrap gap-1">
             {WEEKDAY_NAMES.map((label, d) => {

@@ -377,7 +377,7 @@ function ReviewPlanPanel({
               المراجعة المتحركة <span className="font-normal text-muted">- من - إلى، تمشي فيه بالمقدار اليومي ثم ترجع لأوله</span>
             </legend>
             <AyahRange prefix="move" initial={m?.moving ?? null} initialMode={sp?.modes.moving ?? "ayah"} />
-            <DailyAmountFields initial={m?.value} amountLabel="مقدار المتحرك اليومي" />
+            <DailyAmountFields initial={m?.value} amountLabel="مقدار المتحرك اليومي" noAmount />
           </fieldset>
 
           {state?.error && <ErrorNote>{state.error}</ErrorNote>}

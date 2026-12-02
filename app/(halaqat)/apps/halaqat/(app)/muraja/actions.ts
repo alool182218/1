@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { getStaff } from "../../_lib/auth";
 import { isIsoDate, today } from "../../_lib/dates";
-import { readDailyPlan, readRange } from "../../_lib/plan-form";
+import { readDailyPlan, readRange, splitWeek } from "../../_lib/plan-form";
 import { TOTAL_AYAHS } from "../../_lib/quran";
 import { PARTS } from "../../_lib/review";
 import type { FormState } from "../../_lib/types";
@@ -82,8 +82,11 @@ export async function saveReviewPlan(studentId: number, _prev: FormState, fd: Fo
   const byDay = fd.get("schedule") === "day";
   if (!fixed && !move && !byDay) return { error: "حدّد الثابت أو مقطع المتحرك على الأقل." };
 
-  const daily = readDailyPlan(fd, !!move || byDay);
+  const daily = readDailyPlan(fd, byDay);
   if (typeof daily === "string") return { error: daily };
+  // On the whole week: the moving portion is split over the chosen days.
+  const splitWeekly = !byDay && !!move;
+  if (splitWeekly) daily.day_ranges = splitWeek({ ...move, entry: fd.get("move_entry") === "page" ? "page" : "ayah" }, daily.study_days);
   // By day without a moving portion: it starts at the first day's portion.
   const firstDay = daily.day_ranges?.find((r) => r);
   const moving = move ?? (firstDay ? { from: firstDay.from, to: TOTAL_AYAHS } : null);
@@ -100,6 +103,7 @@ export async function saveReviewPlan(studentId: number, _prev: FormState, fd: Fo
       weekly_pages: null,
       monthly_pages: null,
       ...daily,
+      split_week: splitWeekly,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "student_id" }

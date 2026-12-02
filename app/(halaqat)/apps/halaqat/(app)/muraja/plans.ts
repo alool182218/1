@@ -30,6 +30,7 @@ type ManualRow = {
   study_days: number[];
   day_amounts: (number | null)[] | null;
   day_ranges: (DayRangeValue | null)[] | null;
+  split_week: boolean;
   updated_at: string;
 };
 type HifzRow = { student_id: number; surah: number; from_ayah: number; to_ayah: number };
@@ -62,7 +63,7 @@ export async function reviewPlans(supabase: Client, ids: number[], day: string, 
       .returns<HifzRow[]>(),
     supabase
       .from("hq_review_plans")
-      .select("student_id, fixed_from, fixed_to, move_from, move_to, move_start, daily_pages, daily_ayahs, study_days, day_amounts, day_ranges, updated_at")
+      .select("student_id, fixed_from, fixed_to, move_from, move_to, move_start, daily_pages, daily_ayahs, study_days, day_amounts, day_ranges, split_week, updated_at")
       .in("student_id", ids)
       .returns<ManualRow[]>(),
     supabase
@@ -173,7 +174,8 @@ export async function reviewPlans(supabase: Client, ids: number[], day: string, 
         manual: {
           fixed: fixedRange,
           moving: m.move_from != null && m.move_to != null ? { from: m.move_from, to: m.move_to } : null,
-          value: { ayahs: m.daily_ayahs, daily: Number(m.daily_pages), days: m.study_days, perDay, dayRanges },
+          // Split from the week's portion: the form shows the week view, not each day.
+          value: { ayahs: m.daily_ayahs, daily: Number(m.daily_pages), days: m.study_days, perDay, dayRanges: m.split_week ? null : dayRanges },
         },
       };
       continue;
