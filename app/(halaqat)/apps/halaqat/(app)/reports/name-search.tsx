@@ -5,19 +5,21 @@ import { Search } from "lucide-react";
 import { nameStarts } from "../../_lib/text";
 import { inputCls } from "../../_components/ui";
 
-/** Student name search: as you type, the names that start with it are listed; picking one shows the report. */
-export function NameSearch({ names, initial }: { names: string[]; initial: string }) {
+/** Student name search: as you type, the names that start with it are listed; picking one opens that student's report. */
+export function NameSearch({ names, initial }: { names: { id: number; name: string }[]; initial: string }) {
   const [value, setValue] = useState(initial);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const [picked, setPicked] = useState<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
 
-  const matches = useMemo(() => (value.trim() ? names.filter((n) => nameStarts(n, value)).slice(0, 10) : []), [names, value]);
+  const matches = useMemo(() => (value.trim() ? names.filter((n) => nameStarts(n.name, value)).slice(0, 10) : []), [names, value]);
   const shown = open && matches.length > 0;
 
-  const pick = (name: string) => {
-    setValue(name);
+  const pick = (n: { id: number; name: string }) => {
+    setValue(n.name);
+    setPicked(n.id);
     setOpen(false);
     // The input holds the new value only after React renders it.
     requestAnimationFrame(() => input.current?.form?.requestSubmit());
@@ -25,6 +27,7 @@ export function NameSearch({ names, initial }: { names: string[]; initial: strin
 
   return (
     <span className="relative block">
+      {picked && <input type="hidden" name="s" value={picked} />}
       <Search size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
       <input
         ref={input}
@@ -38,6 +41,7 @@ export function NameSearch({ names, initial }: { names: string[]; initial: strin
         aria-controls={listId}
         onChange={(e) => {
           setValue(e.target.value);
+          setPicked(null);
           setOpen(true);
           setActive(-1);
         }}
@@ -64,7 +68,7 @@ export function NameSearch({ names, initial }: { names: string[]; initial: strin
         >
           {matches.map((n, i) => (
             <li
-              key={n}
+              key={n.id}
               role="option"
               aria-selected={i === active}
               onMouseDown={(e) => {
@@ -73,7 +77,7 @@ export function NameSearch({ names, initial }: { names: string[]; initial: strin
               }}
               className={`cursor-pointer px-3 py-1.5 ${i === active ? "bg-primary/10 text-primary" : "hover:bg-canvas"}`}
             >
-              {n}
+              {n.name}
             </li>
           ))}
         </ul>

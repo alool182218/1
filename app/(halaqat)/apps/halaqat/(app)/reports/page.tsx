@@ -10,6 +10,7 @@ import { measure } from "../../_lib/plan";
 import { toIndex } from "../../_lib/quran";
 import { nameStarts } from "../../_lib/text";
 import { NameSearch } from "./name-search";
+import { StudentReport } from "./student-report";
 import { STATUS, STATUSES, attendanceRate, emptyCounts } from "../../_lib/status";
 import type { AttendanceStatus } from "../../_lib/types";
 import { Card, Empty, ErrorNote, Field, Loading, PageHeader, btn, inputCls } from "../../_components/ui";
@@ -17,7 +18,7 @@ import { PrintButton } from "./print-button";
 
 export const metadata: Metadata = { title: "التقارير" };
 
-type Search = { h?: string; from?: string; to?: string; q?: string };
+type Search = { h?: string; from?: string; to?: string; q?: string; s?: string };
 type Tally = { done: number; missed: number };
 type Row = {
   id: number;
@@ -89,6 +90,16 @@ async function Report({ searchParams }: { searchParams: Promise<Search> }) {
   const { data: halaqat } = await supabase.from("hq_halaqat").select("id, name").order("name");
   const halaqaName = new Map((halaqat ?? []).map((h) => [h.id, h.name]));
   const halaqaId = sp.h && halaqaName.has(Number(sp.h)) ? Number(sp.h) : null;
+  const params = (extra: Record<string, string> = {}) =>
+    new URLSearchParams({ ...(halaqaId ? { h: String(halaqaId) } : {}), from, to, ...extra }).toString();
+
+  // One student: their own report over the period.
+  const sid = Number(sp.s);
+  if (Number.isInteger(sid) && sid > 0) {
+    return (
+      <StudentReport supabase={supabase} id={sid} from={from} to={to} max={now} back={`${BASE}/reports?${params()}`} halaqat={halaqaName} />
+    );
+  }
 
   let recQuery = supabase
     .from("hq_recitations")
@@ -168,7 +179,7 @@ async function Report({ searchParams }: { searchParams: Promise<Search> }) {
 
   // Search: students whose name starts with what was typed.
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 60) : "";
-  const names = [...new Set([...rowById.values()].map((r) => r.name))].sort((a, b) => a.localeCompare(b, "ar"));
+  const names = [...rowById.values()].map((r) => ({ id: r.id, name: r.name })).sort((a, b) => a.name.localeCompare(b.name, "ar"));
   const rows = [...rowById.values()]
     .filter((r) => !q || nameStarts(r.name, q))
     .sort((a, b) => a.name.localeCompare(b.name, "ar"));
@@ -304,7 +315,7 @@ async function Report({ searchParams }: { searchParams: Promise<Search> }) {
                   return (
                     <tr key={r.id}>
                       <td className="whitespace-nowrap px-4 py-2">
-                        <Link href={`${BASE}/students/${r.id}`} className="font-bold hover:text-primary">
+                        <Link href={`${BASE}/reports?${params({ s: String(r.id) })}`} className="font-bold hover:text-primary">
                           {r.name}
                         </Link>
                       </td>
