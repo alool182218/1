@@ -1,4 +1,4 @@
-import { BookOpenText, ListChecks, NotebookPen, type LucideIcon } from "lucide-react";
+import { ListChecks, NotebookPen, type LucideIcon } from "lucide-react";
 
 export type Project = {
   /** Path segment: the project lives at /apps/<slug> */
@@ -24,15 +24,6 @@ export type Project = {
  * and add an entry here.
  */
 export const projects: Project[] = [
-  {
-    slug: "halaqat",
-    name: "حلقات القرآن",
-    description: "إدارة الطلاب والحلقات والمعلمين وتسجيل الحضور",
-    icon: BookOpenText,
-    color: "#0f5e63",
-    background: "#f3f7f6",
-    appIcon: "halaqat.jpg",
-  },
   {
     slug: "tasks",
     name: "المهام",
